@@ -80,7 +80,7 @@ class YoimApplication : Application() {
             minecraftContext = ctx
             minecraftClassLoader = ctx.classLoader
 
-            Log.i(TAG, "Minecraft package context ready")
+            Log.i(TAG, "Minecraft package context ready (v0.2.8)")
             Log.i(TAG, "Minecraft ClassLoader = ${ctx.classLoader}")
 
         } catch (e: PackageManager.NameNotFoundException) {
