@@ -19,7 +19,6 @@ class YoimApplication : Application() {
         var minecraftClassLoader: ClassLoader? = null
             private set
 
-        // Keep a static reference so the factory in any process can reach it
         @Volatile
         var instance: YoimApplication? = null
             private set
@@ -28,13 +27,13 @@ class YoimApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        Log.i(TAG, "YoimApplication onCreate (process=${getProcessName()})")
+        Log.i(TAG, "YoimApplication onCreate (process=${currentProcessName()})")
         prepareMinecraftContext()
     }
 
-    private fun getProcessName(): String {
+    private fun currentProcessName(): String {
         return try {
-            android.app.Application.getProcessName()
+            Application.getProcessName()
         } catch (e: Exception) {
             "unknown"
         }
