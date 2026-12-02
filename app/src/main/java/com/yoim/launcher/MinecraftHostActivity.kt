@@ -40,27 +40,31 @@ class MinecraftHostActivity : Activity() {
             val clazz = mcLoader.loadClass(MC_MAIN)
             Log.i(TAG, "Class loaded successfully: $clazz")
 
-            // Try to create an instance
+            // Creating the instance triggers <clinit> which loads native libs
+            Log.i(TAG, "Creating instance (this triggers static init + native loads)...")
             val constructor = clazz.getDeclaredConstructor()
             constructor.isAccessible = true
             val instance = constructor.newInstance()
             Log.i(TAG, "Real Minecraft Activity instance created: $instance")
 
-            // Success screen
             val tv = TextView(this)
-            tv.text = "Successfully loaded Minecraft MainActivity class!\n\n" +
+            tv.text = "Successfully loaded & instantiated Minecraft MainActivity!\n\n" +
                     "Class: $clazz\n\n" +
                     "Instance: $instance\n\n" +
                     "Native lib dir:\n${YoimApplication.minecraftNativeLibDir}\n\n" +
-                    "Next step is proper context + native forwarder."
+                    "Next: proper Activity attach + native forwarder."
             tv.setPadding(40, 40, 40, 40)
             setContentView(tv)
 
-            Toast.makeText(this, "Minecraft class loaded successfully", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Minecraft class + instance OK", Toast.LENGTH_LONG).show()
 
         } catch (e: ClassNotFoundException) {
             Log.e(TAG, "Class not found", e)
             showError("ClassNotFoundException:\n${e.message}")
+        } catch (e: ExceptionInInitializerError) {
+            Log.e(TAG, "Static initializer failed", e)
+            val cause = e.cause
+            showError("ExceptionInInitializerError:\n${cause?.javaClass?.simpleName}: ${cause?.message}\n\n(This usually means missing permissions or native lib issues)")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load/instantiate Minecraft Activity", e)
             showError("${e.javaClass.simpleName}:\n${e.message}")
@@ -69,10 +73,10 @@ class MinecraftHostActivity : Activity() {
 
     private fun showError(msg: String) {
         val tv = TextView(this)
-        tv.text = "Error:\n\n$msg\n\nCheck Save Log for details."
+        tv.text = "Error:\n\n$msg\n\nCheck Save Log for full details."
         tv.setPadding(40, 40, 40, 40)
         setContentView(tv)
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Error - see log", Toast.LENGTH_LONG).show()
     }
 
     override fun getClassLoader(): ClassLoader {
