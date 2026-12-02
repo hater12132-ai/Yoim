@@ -1,31 +1,21 @@
-# Yoim v0.2 – In-process skeleton
+# Yoim v0.2.1 – In-process only + Log saver
 
-Minimal Minecraft Bedrock client launcher that prepares for real in-process loading.
+Minecraft Bedrock in-process launcher skeleton.
 
-## What works now
+## Buttons
 
-- Detects official Minecraft (`com.mojang.minecraftpe`)
-- **Launch External** – classic Intent launch (always works)
-- **Launch INSIDE** – attempts to start Minecraft’s MainActivity inside our process using:
-  - Custom `AppComponentFactory`
-  - `createPackageContext` + Minecraft’s own ClassLoader
-  - Declared `com.mojang.minecraftpe.MainActivity` in our manifest
+- **Launch Minecraft Inside** – attempts real in-process load
+- **Save Log** – dumps relevant logcat to a file (also copies to Downloads/YoimLogs/)
+- **Install Minecraft** – opens Play Store if missing
 
-## Included
+## How to get crash logs
 
-- `libdobby.so` (from IriOptic) ready for future native hooks
-- Proper package visibility queries
-- Separate process `:minecraft` for the hosted activity
-
-## Important notes
-
-Full in-process boot still needs:
-
-1. Native forwarder for `libminecraftpe.so` (like KafkaLauncher’s fake lib)
-2. Proper context wrapping (assets, resources, files dir)
-3. Version-specific handling
-
-This version is the Java foundation. Next step is the native side.
+1. Press **Launch Minecraft Inside**
+2. If it crashes, reopen Yoim
+3. Press **Save Log**
+4. Share the file from:
+   - `Android/data/com.yoim.launcher/files/logs/`
+   - or `Downloads/YoimLogs/`
 
 ## Build
 

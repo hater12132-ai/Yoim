@@ -26,37 +26,37 @@
         android:layout_marginTop="16dp"
         android:text="Checking..."
         android:textSize="16sp"
-        app:layout_constraintBottom_toTopOf="@id/btnLaunch"
+        app:layout_constraintBottom_toTopOf="@id/btnLaunchInside"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvTitle" />
 
     <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnLaunch"
+        android:id="@+id/btnLaunchInside"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="32dp"
         android:enabled="false"
-        android:text="Launch External"
+        android:text="Launch Minecraft Inside"
         android:textSize="16sp"
-        app:layout_constraintBottom_toTopOf="@id/btnLaunchInside"
+        app:layout_constraintBottom_toTopOf="@id/btnSaveLog"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvStatus"
         app:layout_constraintWidth_percent="0.85" />
 
     <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnLaunchInside"
+        android:id="@+id/btnSaveLog"
+        style="@style/Widget.Material3.Button.TonalButton"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:enabled="false"
-        android:text="Launch INSIDE (in-process)"
+        android:text="Save Log"
         android:textSize="16sp"
         app:layout_constraintBottom_toTopOf="@id/btnInstall"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnLaunch"
+        app:layout_constraintTop_toBottomOf="@id/btnLaunchInside"
         app:layout_constraintWidth_percent="0.85" />
 
     <com.google.android.material.button.MaterialButton
@@ -70,7 +70,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnLaunchInside"
+        app:layout_constraintTop_toBottomOf="@id/btnSaveLog"
         app:layout_constraintWidth_percent="0.85" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
