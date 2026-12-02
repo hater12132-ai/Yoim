@@ -6,14 +6,23 @@
         <package android:name="com.mojang.minecraftpe" />
     </queries>
 
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
     <application
+        android:name=".YoimApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Yoim">
+        android:theme="@style/Theme.Yoim"
+        android:appComponentFactory=".YoimAppComponentFactory"
+        android:requestLegacyExternalStorage="true">
 
+        <!-- Launcher UI -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -23,6 +32,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Key for in-process loading -->
+        <activity
+            android:name="com.mojang.minecraftpe.MainActivity"
+            android:exported="false"
+            android:process=":minecraft"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode|screenLayout|smallestScreenSize|navigation"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape">
+
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="minecraftpe" />
+        </activity>
+
     </application>
 
 </manifest>

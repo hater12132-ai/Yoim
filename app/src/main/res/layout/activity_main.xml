@@ -37,13 +37,27 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="32dp"
         android:enabled="false"
-        android:text="@string/launch_minecraft"
+        android:text="Launch External"
+        android:textSize="16sp"
+        app:layout_constraintBottom_toTopOf="@id/btnLaunchInside"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tvStatus"
+        app:layout_constraintWidth_percent="0.85" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnLaunchInside"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:enabled="false"
+        android:text="Launch INSIDE (in-process)"
         android:textSize="16sp"
         app:layout_constraintBottom_toTopOf="@id/btnInstall"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvStatus"
-        app:layout_constraintWidth_percent="0.8" />
+        app:layout_constraintTop_toBottomOf="@id/btnLaunch"
+        app:layout_constraintWidth_percent="0.85" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnInstall"
@@ -56,7 +70,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnLaunch"
-        app:layout_constraintWidth_percent="0.8" />
+        app:layout_constraintTop_toBottomOf="@id/btnLaunchInside"
+        app:layout_constraintWidth_percent="0.85" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

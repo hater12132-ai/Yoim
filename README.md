@@ -1,35 +1,32 @@
-# Yoim
+# Yoim v0.2 – In-process skeleton
 
-Minimal Minecraft Bedrock launcher for Android.
+Minimal Minecraft Bedrock client launcher that prepares for real in-process loading.
 
-This is the first step of a custom client. Right now it only:
+## What works now
 
-- Detects if official Minecraft (`com.mojang.minecraftpe`) is installed
-- Lets you launch it with one button
-- Offers a button to open the Play Store if Minecraft is missing
+- Detects official Minecraft (`com.mojang.minecraftpe`)
+- **Launch External** – classic Intent launch (always works)
+- **Launch INSIDE** – attempts to start Minecraft’s MainActivity inside our process using:
+  - Custom `AppComponentFactory`
+  - `createPackageContext` + Minecraft’s own ClassLoader
+  - Declared `com.mojang.minecraftpe.MainActivity` in our manifest
 
-## How to build (no Android Studio needed)
+## Included
 
-1. Push this repo to GitHub
-2. Go to the **Actions** tab
-3. Wait for the "Build Debug APK" workflow to finish (or click **Run workflow**)
-4. Download the artifact named **Yoim-debug**
-5. Install the APK on your phone
+- `libdobby.so` (from IriOptic) ready for future native hooks
+- Proper package visibility queries
+- Separate process `:minecraft` for the hosted activity
 
-## Requirements
+## Important notes
 
-- Official Minecraft Bedrock from Google Play must be installed on the device
-- Android 8.0+ (API 26)
+Full in-process boot still needs:
 
-## Next steps
+1. Native forwarder for `libminecraftpe.so` (like KafkaLauncher’s fake lib)
+2. Proper context wrapping (assets, resources, files dir)
+3. Version-specific handling
 
-After this basic launcher works we can add:
+This version is the Java foundation. Next step is the native side.
 
-- Native mod preloading
-- In-process loading (KafkaLauncher style)
-- Overlay / menu
-- FPS unlock, etc.
+## Build
 
-## Package
-
-`com.yoim.launcher`
+Push → GitHub Actions → download **Yoim-debug** artifact.
