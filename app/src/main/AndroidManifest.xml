@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Required on Android 11+ so we can see and launch Minecraft -->
     <queries>
         <package android:name="com.mojang.minecraftpe" />
     </queries>
@@ -24,7 +23,6 @@
         android:requestLegacyExternalStorage="true"
         tools:replace="android:appComponentFactory">
 
-        <!-- Launcher UI -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -35,20 +33,15 @@
             </intent-filter>
         </activity>
 
-        <!-- Key for in-process loading -->
+        <!-- Proxy activity that will try to host Minecraft -->
         <activity
-            android:name="com.mojang.minecraftpe.MainActivity"
+            android:name=".MinecraftHostActivity"
             android:exported="false"
             android:process=":minecraft"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode|screenLayout|smallestScreenSize|navigation"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape">
-
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="minecraftpe" />
-        </activity>
+            android:screenOrientation="sensorLandscape" />
 
     </application>
 

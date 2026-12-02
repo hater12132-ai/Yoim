@@ -81,15 +81,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun launchMinecraftInside() {
         try {
-            Log.i(TAG, "Attempting in-process launch...")
-            val intent = Intent()
-            intent.setClassName(packageName, "com.mojang.minecraftpe.MainActivity")
+            Log.i(TAG, "Starting MinecraftHostActivity (proxy)...")
+            val intent = Intent(this, MinecraftHostActivity::class.java)
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
-            Toast.makeText(this, "Starting Minecraft inside Yoim...", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Log.e(TAG, "In-process launch failed", e)
-            Toast.makeText(this, "In-process failed: ${e.message}", Toast.LENGTH_LONG).show()
+            Log.e(TAG, "Failed to start host activity", e)
+            Toast.makeText(this, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -101,7 +99,6 @@ class MainActivity : AppCompatActivity() {
 
             val logFile = File(dir, "yoim_$timestamp.txt")
 
-            // Clear old buffer a bit and grab recent logs
             val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "threadtime"))
             val reader = BufferedReader(InputStreamReader(process.inputStream))
             val writer = FileWriter(logFile)
@@ -113,7 +110,6 @@ class MainActivity : AppCompatActivity() {
 
             var line: String?
             while (reader.readLine().also { line = it } != null) {
-                // Keep only relevant lines to keep file smaller
                 val l = line ?: continue
                 if (l.contains("Yoim") ||
                     l.contains("yoim") ||
@@ -123,7 +119,9 @@ class MainActivity : AppCompatActivity() {
                     l.contains("FATAL") ||
                     l.contains("Exception") ||
                     l.contains("Error") ||
-                    l.contains("crash")
+                    l.contains("crash") ||
+                    l.contains("YoimHost") ||
+                    l.contains("YoimFactory")
                 ) {
                     writer.write(l)
                     writer.write("\n")
@@ -138,7 +136,6 @@ class MainActivity : AppCompatActivity() {
             Log.i(TAG, msg)
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
-            // Also try to copy to a more visible place
             try {
                 val publicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "YoimLogs")
                 if (!publicDir.exists()) publicDir.mkdirs()
