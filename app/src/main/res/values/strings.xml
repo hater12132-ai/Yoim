@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Yoim</string>
+    <string name="launch_minecraft">Launch Minecraft</string>
+    <string name="install_minecraft">Install Minecraft</string>
+</resources>
