@@ -1,8 +1,9 @@
-# Yoim v0.2.8
+# Yoim v0.2.9 – Activity attach attempt
 
-- Added all required Minecraft permissions (ACCESS_NETWORK_STATE etc.)
-- Proxy Activity approach
-- pairipcore stub + dobby
-- Native path detection of installed Minecraft
+We can now:
+- Load the real Minecraft MainActivity class
+- Create a real instance
+- Load all native libs (libminecraftpe.so + PlayFab + FMOD etc.) from the installed game
+- Run JNI_OnLoad successfully
 
-This version should fix the previous SecurityException.
+This version tries to attach the real Activity and call its onCreate().
