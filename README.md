@@ -1,9 +1,5 @@
-# Yoim v0.2.9 – Activity attach attempt
+# Yoim v0.2.10 – Instrumentation path
 
-We can now:
-- Load the real Minecraft MainActivity class
-- Create a real instance
-- Load all native libs (libminecraftpe.so + PlayFab + FMOD etc.) from the installed game
-- Run JNI_OnLoad successfully
-
-This version tries to attach the real Activity and call its onCreate().
+Previous version proved we can load the class + all native libs.
+This version uses Instrumentation.newActivity() + callActivityOnCreate()
+instead of manually calling onCreate via reflection.

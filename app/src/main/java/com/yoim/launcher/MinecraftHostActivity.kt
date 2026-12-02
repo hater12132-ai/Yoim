@@ -2,7 +2,6 @@ package com.yoim.launcher
 
 import android.app.Activity
 import android.app.Instrumentation
-import android.content.Context
 import android.content.Intent
 import android.content.res.AssetManager
 import android.content.res.Resources
@@ -16,8 +15,8 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * Host activity that loads the real Minecraft MainActivity
- * and tries to run it inside our process.
+ * Host that prepares the Minecraft ClassLoader and then asks the system
+ * to create the real MainActivity using Instrumentation.
  */
 class MinecraftHostActivity : Activity() {
 
@@ -34,7 +33,7 @@ class MinecraftHostActivity : Activity() {
         val root = FrameLayout(this)
         statusView = TextView(this).apply {
             setPadding(40, 40, 40, 40)
-            text = "Preparing Minecraft..."
+            text = "Preparing Minecraft via Instrumentation..."
         }
         root.addView(statusView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -46,100 +45,59 @@ class MinecraftHostActivity : Activity() {
         Log.i(TAG, "minecraftClassLoader = ${YoimApplication.minecraftClassLoader}")
         Log.i(TAG, "minecraftNativeLibDir = ${YoimApplication.minecraftNativeLibDir}")
 
-        // Run the heavy work after the window is ready
         Handler(Looper.getMainLooper()).post {
-            tryLaunchMinecraft()
+            tryLaunchWithInstrumentation()
         }
     }
 
-    private fun tryLaunchMinecraft() {
+    private fun tryLaunchWithInstrumentation() {
         val mcLoader = YoimApplication.minecraftClassLoader
-        val mcContext = YoimApplication.minecraftContext
-
-        if (mcLoader == null || mcContext == null) {
-            showError("Minecraft context not ready")
+        if (mcLoader == null) {
+            showError("Minecraft ClassLoader is null")
             return
         }
 
         try {
-            Log.i(TAG, "Loading class $MC_MAIN ...")
-            val clazz = mcLoader.loadClass(MC_MAIN)
-            Log.i(TAG, "Class loaded: $clazz")
+            // Get the current Instrumentation
+            val activityThreadClass = Class.forName("android.app.ActivityThread")
+            val currentActivityThread = activityThreadClass.getMethod("currentActivityThread").invoke(null)
+            val instrumentationField = activityThreadClass.getDeclaredField("mInstrumentation")
+            instrumentationField.isAccessible = true
+            val instrumentation = instrumentationField.get(currentActivityThread) as Instrumentation
 
-            // Create the real instance
-            val constructor = clazz.getDeclaredConstructor()
-            constructor.isAccessible = true
-            val realActivity = constructor.newInstance() as Activity
-            Log.i(TAG, "Instance created: $realActivity")
+            Log.i(TAG, "Got Instrumentation: $instrumentation")
 
-            // Try the classic "attach" approach used by many loaders
-            attachRealActivity(realActivity)
+            // Create the real activity using the Minecraft ClassLoader
+            Log.i(TAG, "Calling instrumentation.newActivity() with Minecraft ClassLoader...")
+            val realActivity = instrumentation.newActivity(mcLoader, MC_MAIN, intent)
+            Log.i(TAG, "newActivity returned: $realActivity")
 
-            // Call onCreate on the real activity
-            Log.i(TAG, "Calling realActivity.onCreate()...")
-            val onCreate = Activity::class.java.getDeclaredMethod("onCreate", Bundle::class.java)
-            onCreate.isAccessible = true
-            onCreate.invoke(realActivity, null)
+            // Now let the system call the lifecycle
+            Log.i(TAG, "Calling instrumentation.callActivityOnCreate()...")
+            instrumentation.callActivityOnCreate(realActivity, null)
+            Log.i(TAG, "callActivityOnCreate finished")
 
-            Log.i(TAG, "realActivity.onCreate() finished")
-            updateStatus("Minecraft onCreate() called successfully!\n\nIf the game does not appear, we still need full window attachment.")
-
-            Toast.makeText(this, "Minecraft onCreate called", Toast.LENGTH_LONG).show()
-
-        } catch (e: Exception) {
-            Log.e(TAG, "Launch failed", e)
-            showError("${e.javaClass.simpleName}:\n${e.message}\n\n${e.stackTraceToString().take(800)}")
-        }
-    }
-
-    /**
-     * Attempts to attach the real Activity instance to the system.
-     * This is the critical step many clients do via reflection.
-     */
-    private fun attachRealActivity(realActivity: Activity) {
-        try {
-            Log.i(TAG, "Attempting to attach real Activity...")
-
-            // Set the base context
-            val attachBaseContext = Context::class.java.getDeclaredMethod(
-                "attachBaseContext", Context::class.java
+            updateStatus(
+                "Instrumentation path succeeded!\n\n" +
+                "Activity: $realActivity\n\n" +
+                "If the game screen does not appear, we still need full window / token attachment.\n" +
+                "But native libs and class loading are fully working."
             )
-            // ContextWrapper.attachBaseContext is protected
-            val method = Activity::class.java.superclass
-                .getDeclaredMethod("attachBaseContext", Context::class.java)
-            method.isAccessible = true
-            method.invoke(realActivity, this)
-            Log.i(TAG, "attachBaseContext done")
+            Toast.makeText(this, "Instrumentation path OK", Toast.LENGTH_LONG).show()
 
         } catch (e: Exception) {
-            Log.w(TAG, "attachBaseContext failed (expected on some versions): ${e.message}")
-        }
-
-        try {
-            // Try to set mApplication
-            val appField = Activity::class.java.getDeclaredField("mApplication")
-            appField.isAccessible = true
-            appField.set(realActivity, application)
-            Log.i(TAG, "mApplication set")
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not set mApplication: ${e.message}")
-        }
-
-        try {
-            // Try to set mWindow
-            val windowField = Activity::class.java.getDeclaredField("mWindow")
-            windowField.isAccessible = true
-            windowField.set(realActivity, window)
-            Log.i(TAG, "mWindow set")
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not set mWindow: ${e.message}")
+            Log.e(TAG, "Instrumentation launch failed", e)
+            val cause = e.cause
+            showError(
+                "${e.javaClass.simpleName}: ${e.message}\n\n" +
+                "Cause: ${cause?.javaClass?.simpleName}: ${cause?.message}\n\n" +
+                e.stackTraceToString().take(900)
+            )
         }
     }
 
     private fun updateStatus(msg: String) {
-        runOnUiThread {
-            statusView?.text = msg
-        }
+        runOnUiThread { statusView?.text = msg }
     }
 
     private fun showError(msg: String) {
