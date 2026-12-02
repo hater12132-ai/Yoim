@@ -17,55 +17,35 @@ class YoimAppComponentFactory : AppComponentFactory() {
     }
 
     override fun instantiateApplication(cl: ClassLoader, className: String): Application {
-        Log.i(TAG, "instantiateApplication: $className (loader=$cl)")
+        Log.i(TAG, "instantiateApplication: $className")
         return super.instantiateApplication(cl, className)
     }
 
     override fun instantiateActivity(cl: ClassLoader, className: String, intent: Intent?): Activity {
         Log.i(TAG, "instantiateActivity requested: $className")
         Log.i(TAG, "  system ClassLoader = $cl")
+        Log.i(TAG, "  minecraftClassLoader = ${YoimApplication.minecraftClassLoader}")
+        Log.i(TAG, "  minecraftNativeLibDir = ${YoimApplication.minecraftNativeLibDir}")
 
-        if (className == MC_MAIN_ACTIVITY || className.endsWith(".MainActivity") && className.contains("minecraftpe")) {
-            // Prefer the ClassLoader we prepared in YoimApplication
-            var mcLoader = YoimApplication.minecraftClassLoader
-
-            if (mcLoader == null) {
-                Log.w(TAG, "minecraftClassLoader is null – trying to create package context now")
-                try {
-                    // Last chance: create it here (we are already in the :minecraft process)
-                    val app = YoimApplication::class.java
-                    // We can't easily get Application here, so fall through
-                } catch (e: Exception) {
-                    Log.e(TAG, "Fallback failed", e)
-                }
-            }
-
+        if (className == MC_MAIN_ACTIVITY) {
+            val mcLoader = YoimApplication.minecraftClassLoader
             if (mcLoader != null) {
                 try {
-                    Log.i(TAG, "Trying to load $className with Minecraft ClassLoader")
+                    Log.i(TAG, "Loading real Minecraft MainActivity via Minecraft ClassLoader")
                     val clazz = mcLoader.loadClass(className)
-                    Log.i(TAG, "Class found: $clazz")
                     val constructor = clazz.getDeclaredConstructor()
                     constructor.isAccessible = true
                     val activity = constructor.newInstance() as Activity
-                    Log.i(TAG, "Successfully created real Minecraft Activity")
+                    Log.i(TAG, "Successfully created real Minecraft Activity instance")
                     return activity
-                } catch (e: ClassNotFoundException) {
-                    Log.e(TAG, "Class not found even with Minecraft ClassLoader", e)
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed to instantiate Minecraft Activity", e)
+                    Log.e(TAG, "Failed to instantiate real Minecraft MainActivity", e)
                 }
             } else {
-                Log.e(TAG, "No Minecraft ClassLoader available")
+                Log.e(TAG, "Minecraft ClassLoader is null")
             }
         }
 
-        // Normal path for our own activities
-        try {
-            return super.instantiateActivity(cl, className, intent)
-        } catch (e: ClassNotFoundException) {
-            Log.e(TAG, "super.instantiateActivity also failed for $className", e)
-            throw e
-        }
+        return super.instantiateActivity(cl, className, intent)
     }
 }

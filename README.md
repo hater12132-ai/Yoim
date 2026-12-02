@@ -1,22 +1,24 @@
-# Yoim v0.2.1 – In-process only + Log saver
+# Yoim v0.2.4 – Native path + pairipcore stub
 
-Minecraft Bedrock in-process launcher skeleton.
+## What changed
 
-## Buttons
+- Locates the installed Minecraft package at runtime
+- Records `nativeLibraryDir` and APK path of official Minecraft
+- Includes `libpairipcore.so` stub (from IriOptic) + `libdobby.so`
+- Still uses AppComponentFactory to try loading the real MainActivity
 
-- **Launch Minecraft Inside** – attempts real in-process load
-- **Save Log** – dumps relevant logcat to a file (also copies to Downloads/YoimLogs/)
-- **Install Minecraft** – opens Play Store if missing
+## Important
 
-## How to get crash logs
+We do **not** ship Mojang’s `libminecraftpe.so`.  
+At runtime we point to the one from the installed official game.
 
-1. Press **Launch Minecraft Inside**
-2. If it crashes, reopen Yoim
-3. Press **Save Log**
-4. Share the file from:
-   - `Android/data/com.yoim.launcher/files/logs/`
-   - or `Downloads/YoimLogs/`
+## Next needed
+
+A small NDK forwarder named `libminecraftpe.so` that:
+1. Finds the real libminecraftpe.so from the installed game
+2. Loads it / resolves ANativeActivity_onCreate
+3. Calls it after optional hooks
 
 ## Build
 
-Push → GitHub Actions → download **Yoim-debug** artifact.
+Push → GitHub Actions → download Yoim-debug APK
