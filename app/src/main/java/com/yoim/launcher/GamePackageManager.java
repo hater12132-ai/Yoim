@@ -30,7 +30,7 @@ public final class GamePackageManager {
     private static final String ABI = "arm64-v8a";
     private static final String MC_LIB = "libminecraftpe.so";
 
-    private static final Set<String> SKIP_EXTRACT = Set.of("libpairipcore.so");
+    private static final Set<String> SKIP_EXTRACT = Set.of("libpairipcore.so", "libmaesdk.so");
 
     private static final String[] LOAD_ORDER = {
             "libc++_shared.so",
@@ -71,7 +71,7 @@ public final class GamePackageManager {
 
         long ver = pi.getLongVersionCode();
         File dir = new File(context.getFilesDir(),
-                "natives/v7-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v8-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -131,7 +131,7 @@ public final class GamePackageManager {
 
     private void installForced(File dir) {
         // pairip stub + real PlayFab from our APK
-        String[] names = { "libpairipcore.so", "libPlayFabMultiplayer.so" };
+        String[] names = { "libpairipcore.so", "libmaesdk.so", "libPlayFabMultiplayer.so" };
         for (String name : names) {
             File dst = new File(dir, name);
             File src = new File(appContext.getApplicationInfo().nativeLibraryDir, name);
@@ -165,10 +165,19 @@ public final class GamePackageManager {
         if (!mc.exists()) return;
         boolean ok = ElfNeededStripper.removeNeeded(mc.getAbsolutePath(), "libmaesdk.so");
         Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok);
-        // Also drop maesdk file so nothing accidental loads it
+        // Ensure STUB maesdk is present (MainActivity.<clinit> still loadLibrary("maesdk"))
         File mae = new File(dir, "libmaesdk.so");
-        if (mae.exists() && mae.delete()) {
-            Log.i(TAG, "deleted extracted libmaesdk.so");
+        if (!mae.exists() || mae.length() > 1_000_000) {
+            // will be filled by installForced; force again here
+            try {
+                File src = new File(appContext.getApplicationInfo().nativeLibraryDir, "libmaesdk.so");
+                if (src.exists() && src.length() < 1_000_000) {
+                    copy(src, mae);
+                    Log.i(TAG, "installed maesdk STUB (" + mae.length() + ")");
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "maesdk stub: " + e.getMessage());
+            }
         }
     }
 
