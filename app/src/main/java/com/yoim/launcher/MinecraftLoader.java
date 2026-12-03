@@ -13,11 +13,12 @@ import dalvik.system.PathClassLoader;
 
 /**
  * Injects Minecraft dex + native search paths into our ClassLoader.
- * Preload of natives is OPTIONAL and delayed — never kills the process.
+ * Only preloads libc++_shared.so (the namespace blocker). Other game libs
+ * must be loaded by Minecraft itself in the correct order.
  */
 final class MinecraftLoader {
     private static final String TAG = "YoimLoader";
-    private static boolean nativesPreloaded = false;
+    private static boolean cxxPreloaded = false;
 
     private MinecraftLoader() {}
 
@@ -44,47 +45,27 @@ final class MinecraftLoader {
     }
 
     /**
-     * Call this right before starting MinecraftActivity.
-     * Absolute System.load of Minecraft's own libs. Failures are logged only.
+     * Only load Minecraft's own libc++_shared.so by absolute path.
+     * Loading libmaesdk / PlayFab / fmod early causes native SIGSEGV.
      */
-    static void preloadNatives(String nativeLibDir) {
-        if (nativesPreloaded) return;
-        nativesPreloaded = true;
+    static void preloadCxxRuntime(String nativeLibDir) {
+        if (cxxPreloaded) return;
+        cxxPreloaded = true;
 
         if (nativeLibDir == null) {
-            Log.w(TAG, "nativeLibDir is null, skip preload");
+            Log.w(TAG, "nativeLibDir null, skip cxx preload");
             return;
         }
-        File dir = new File(nativeLibDir);
-        if (!dir.isDirectory()) {
-            Log.w(TAG, "nativeLibraryDir missing: " + nativeLibDir);
+        File f = new File(nativeLibDir, "libc++_shared.so");
+        if (!f.exists()) {
+            Log.w(TAG, "libc++_shared.so not in " + nativeLibDir);
             return;
         }
-
-        // Only the C++ runtime is critical for the namespace issue.
-        // Load the rest only if present; never throw out of this method.
-        String[] libs = {
-                "libc++_shared.so",
-                "libfmod.so",
-                "libHttpClient.Android.so",
-                "libmaesdk.so",
-                "libPlayFabMultiplayer.so"
-                // deliberately NOT loading libminecraftpe.so here —
-                // let MainActivity.<clinit> do it after the runtime is ready
-        };
-
-        for (String name : libs) {
-            File f = new File(dir, name);
-            if (!f.exists()) {
-                Log.w(TAG, "skip missing: " + f.getAbsolutePath());
-                continue;
-            }
-            try {
-                System.load(f.getAbsolutePath());
-                Log.i(TAG, "preloaded: " + name);
-            } catch (Throwable t) {
-                Log.e(TAG, "preload failed: " + name + " -> " + t.getMessage());
-            }
+        try {
+            System.load(f.getAbsolutePath());
+            Log.i(TAG, "preloaded: libc++_shared.so");
+        } catch (Throwable t) {
+            Log.e(TAG, "cxx preload failed: " + t.getMessage());
         }
     }
 

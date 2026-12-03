@@ -30,7 +30,6 @@ class YoimApplication : Application() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         instance = this
-        // Never throw from here — a crash here = instant force-close with no UI.
         try {
             prepareMinecraftContext()
         } catch (t: Throwable) {
@@ -41,7 +40,15 @@ class YoimApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Log.i(TAG, "YoimApplication onCreate ready=${isMinecraftReady()} err=$lastError")
+        Log.i(TAG, "YoimApplication onCreate process=${currentProcessName()} ready=${isMinecraftReady()} err=$lastError")
+    }
+
+    private fun currentProcessName(): String {
+        return try {
+            Application.getProcessName()
+        } catch (e: Exception) {
+            "unknown"
+        }
     }
 
     private fun prepareMinecraftContext() {
@@ -65,13 +72,9 @@ class YoimApplication : Application() {
             Log.i(TAG, "libminecraftpe.so exists: ${mcpe.exists()}  path=${mcpe.absolutePath}")
         }
 
-        // Resources only — do NOT use CONTEXT_INCLUDE_CODE (avoids pairip / bad Instrumentation).
         minecraftContext = createPackageContext(MINECRAFT_PACKAGE, CONTEXT_IGNORE_SECURITY)
-
-        // Inject dex + native search paths into our ClassLoader (no System.load here).
         minecraftClassLoader = MinecraftLoader.inject(this, MINECRAFT_PACKAGE)
 
-        // Prove the class is visible without initialising it.
         val chain = StringBuilder()
         var c: Class<*>? = Class.forName("com.mojang.minecraftpe.MainActivity", false, minecraftClassLoader)
         while (c != null) {
@@ -79,7 +82,15 @@ class YoimApplication : Application() {
             c = c.superclass
         }
         Log.i(TAG, "Minecraft MainActivity chain: $chain")
-        Log.i(TAG, "Minecraft loader ready (v0.5.2)")
+
+        // Only in the game process: load Minecraft's libc++_shared.so so the
+        // restricted linker namespace does not fall back to /system_ext.
+        // Do NOT preload libmaesdk / PlayFab / fmod — they SIGSEGV early.
+        if (currentProcessName().endsWith(":minecraft")) {
+            MinecraftLoader.preloadCxxRuntime(minecraftNativeLibDir)
+        }
+
+        Log.i(TAG, "Minecraft loader ready (v0.5.3)")
     }
 
     fun isMinecraftReady(): Boolean {
