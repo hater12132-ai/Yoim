@@ -161,6 +161,40 @@ public final class GamePackageManager {
         ensureFromApkLibs(dir, "libmaesdk.so");
     }
 
+    private void ensureFromApkLibs(File dir, String soName) {
+        File dst = new File(dir, soName);
+        if (dst.exists() && dst.length() > 500_000) return; // already a real lib
+        File src = new File(appContext.getApplicationInfo().nativeLibraryDir, soName);
+        if (src.exists()) {
+            try {
+                copy(src, dst);
+                Log.i(TAG, "copied from nativeLibraryDir: " + soName + " (" + dst.length() + ")");
+                return;
+            } catch (Exception e) {
+                Log.w(TAG, "copy " + soName + ": " + e.getMessage());
+            }
+        }
+        try {
+            ApplicationInfo ai = appContext.getApplicationInfo();
+            try (ZipFile zip = new ZipFile(ai.sourceDir)) {
+                ZipEntry e = zip.getEntry("lib/" + ABI + "/" + soName);
+                if (e != null) {
+                    try (InputStream in = zip.getInputStream(e);
+                         OutputStream os = new FileOutputStream(dst)) {
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                    }
+                    Log.i(TAG, "copied from apk: " + soName + " (" + dst.length() + ")");
+                    return;
+                }
+            }
+        } catch (Exception ex) {
+            Log.w(TAG, "apk copy " + soName + ": " + ex.getMessage());
+        }
+        Log.w(TAG, "missing " + soName + " for DT_NEEDED");
+    }
+
     private File findPairipStub() {
         // 1) Our APK's nativeLibraryDir
         File a = new File(appContext.getApplicationInfo().nativeLibraryDir, "libpairipcore.so");
