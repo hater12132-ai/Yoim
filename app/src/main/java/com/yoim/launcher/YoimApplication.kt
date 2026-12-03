@@ -69,7 +69,7 @@ class YoimApplication : Application() {
             c = c.superclass
         }
         Log.i(TAG, "Minecraft MainActivity chain: $chain")
-        Log.i(TAG, "Minecraft loader ready (v0.5.6-prepend-natives)")
+        Log.i(TAG, "Minecraft loader ready (v0.5.7-real-playfab)")
     }
 
     fun isMinecraftReady(): Boolean {

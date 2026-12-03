@@ -30,11 +30,14 @@ public final class GamePackageManager {
     private static final String ABI = "arm64-v8a";
     private static final String MC_LIB = "libminecraftpe.so";
 
-    /** These SIGSEGV or abort when loaded under a custom package name. */
+    /** Only skip Google pairipcore (we ship a stub). PlayFab/maesdk must be real
+     *  files so libminecraftpe.so DT_NEEDED can resolve them by soname. */
     private static final Set<String> SKIP_LIBS = Set.of(
-            "libpairipcore.so",
-            "libmaesdk.so",
-            "libPlayFabMultiplayer.so"
+            "libpairipcore.so"
+    );
+
+    private static final Set<String> STUB_ONLY = Set.of(
+            "libpairipcore.so"
     );
 
     private static final String[] LOAD_ORDER = {
@@ -95,10 +98,6 @@ public final class GamePackageManager {
             marker.createNewFile();
         } else {
             // ensure stubs still present / real crash libs stay deleted
-            for (String bad : SKIP_LIBS) {
-                File f = new File(dir, bad);
-                if (f.exists() && f.length() > 500_000) f.delete(); // real lib, not stub
-            }
             installStubs(dir);
         }
 
@@ -147,9 +146,9 @@ public final class GamePackageManager {
             Log.w(TAG, "no pairip stub found to clone");
             return;
         }
-        for (String name : SKIP_LIBS) {
+        for (String name : STUB_ONLY) {
             File dst = new File(dir, name);
-            if (dst.exists() && dst.length() < 500_000) continue; // already a small stub
+            if (dst.exists() && dst.length() < 500_000) continue;
             try {
                 copy(stubSrc, dst);
                 Log.i(TAG, "stub installed: " + name + " (" + dst.length() + " bytes)");
@@ -157,6 +156,9 @@ public final class GamePackageManager {
                 Log.w(TAG, "stub copy failed for " + name + ": " + e.getMessage());
             }
         }
+        // Ensure PlayFab / maesdk exist in natives dir (from our jniLibs if extract skipped)
+        ensureFromApkLibs(dir, "libPlayFabMultiplayer.so");
+        ensureFromApkLibs(dir, "libmaesdk.so");
     }
 
     private File findPairipStub() {
