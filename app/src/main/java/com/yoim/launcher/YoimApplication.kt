@@ -7,16 +7,11 @@ import android.content.pm.PackageManager
 import android.util.Log
 import java.io.File
 
-/**
- * Optionally spoofs package name to com.mojang.minecraftpe while the game is
- * loading (maesdk integrity). UI / file IO use the real package.
- */
 class YoimApplication : Application() {
 
     companion object {
         private const val TAG = "Yoim"
         const val MINECRAFT_PACKAGE = "com.mojang.minecraftpe"
-        const val SPOOF_PACKAGE = "com.mojang.minecraftpe"
 
         @Volatile var minecraftContext: Context? = null
             private set
@@ -31,28 +26,15 @@ class YoimApplication : Application() {
         @Volatile var instance: YoimApplication? = null
             private set
 
-        /** Enable package spoof only around Minecraft native load / activity start. */
+        /** Kept for log compatibility; spoof is disabled (causes UID SecurityException). */
         @JvmStatic
         @Volatile
         var spoofPackageName: Boolean = false
     }
 
-    /** Real applicationId from the base context (never spoofed). */
-    @Volatile
-    var realPackageName: String = "com.yoim.launcher"
-        private set
-
-    override fun getPackageName(): String {
-        return if (spoofPackageName) SPOOF_PACKAGE else realPackageName
-    }
-
-    override fun getOpPackageName(): String {
-        return if (spoofPackageName) SPOOF_PACKAGE else realPackageName
-    }
+    val realPackageName: String get() = "com.yoim.launcher"
 
     override fun attachBaseContext(base: Context) {
-        // Capture real id before any spoof
-        realPackageName = base.packageName
         super.attachBaseContext(base)
         instance = this
         try {
@@ -65,7 +47,7 @@ class YoimApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Log.i(TAG, "YoimApplication onCreate realPkg=$realPackageName spoof=$spoofPackageName ready=${isMinecraftReady()} err=$lastError")
+        Log.i(TAG, "YoimApplication onCreate ready=${isMinecraftReady()} err=$lastError")
     }
 
     private fun prepareMinecraftContext() {
@@ -94,7 +76,7 @@ class YoimApplication : Application() {
             c = c.superclass
         }
         Log.i(TAG, "Minecraft MainActivity chain: $chain")
-        Log.i(TAG, "Minecraft loader ready (v0.6.1-spoof-toggle)")
+        Log.i(TAG, "Minecraft loader ready (v0.6.2-strip-maesdk)")
     }
 
     fun isMinecraftReady(): Boolean {

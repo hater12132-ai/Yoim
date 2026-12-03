@@ -11,8 +11,8 @@ android {
         applicationId = "com.yoim.launcher"
         minSdk = 28
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.6.1-spoof-toggle"
+        versionCode = 28
+        versionName = "0.6.2-strip-maesdk"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

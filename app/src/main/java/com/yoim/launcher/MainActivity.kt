@@ -104,8 +104,6 @@ class MainActivity : AppCompatActivity() {
         try {
             Log.i(TAG, "Starting MinecraftActivity...")
             // maesdk checks package name — spoof only for the game process path
-            YoimApplication.spoofPackageName = true
-            Log.i(TAG, "package spoof enabled -> ${packageName}")
             // CRITICAL: MainActivity.<clinit> runs during activity instantiation (before onCreate)
             // and calls System.loadLibrary("c++_shared"). We must:
             //  1) extract natives to app files dir

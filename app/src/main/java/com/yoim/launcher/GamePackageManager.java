@@ -20,10 +20,9 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Extract Minecraft natives into app-private storage and load them safely.
- * libmaesdk / PlayFab / pairipcore are replaced by SONAME-correct stubs
- * (pairip stub patched with patchelf) so DT_NEEDED resolves without the
- * real integrity libs SIGSEGV under a custom package.
+ * Extract Minecraft natives. Strip libmaesdk.so from libminecraftpe DT_NEEDED
+ * (maesdk SIGSEGV / SecurityException under custom package). Keep real PlayFab.
+ * Stub only pairipcore.
  */
 public final class GamePackageManager {
     private static final String TAG = "YoimGPM";
@@ -31,18 +30,7 @@ public final class GamePackageManager {
     private static final String ABI = "arm64-v8a";
     private static final String MC_LIB = "libminecraftpe.so";
 
-    /** Never extract these from the game — use our stubs instead. */
-    /** Only Google pairipcore is stubbed; maesdk is real (needs package spoof). */
-    private static final Set<String> SKIP_LIBS = Set.of(
-            "libpairipcore.so"
-    );
-
-    /** Always force our jniLibs copy into natives dir (real PlayFab, stub maesdk/pairip). */
-    private static final String[] FORCE_FROM_APK = {
-            "libpairipcore.so",
-            "libmaesdk.so",
-            "libPlayFabMultiplayer.so"
-    };
+    private static final Set<String> SKIP_EXTRACT = Set.of("libpairipcore.so");
 
     private static final String[] LOAD_ORDER = {
             "libc++_shared.so",
@@ -51,8 +39,8 @@ public final class GamePackageManager {
             "libMediaDecoders_Android.so",
             "libconscrypt_jni.so",
             "libHttpClient.Android.so",
-            "libmaesdk.so",
             "libPlayFabMultiplayer.so",
+            // maesdk intentionally NOT loaded — DT_NEEDED removed from minecraftpe
             MC_LIB
     };
 
@@ -82,9 +70,8 @@ public final class GamePackageManager {
         }
 
         long ver = pi.getLongVersionCode();
-        // bump cache key so old real-maesdk caches are discarded
         File dir = new File(context.getFilesDir(),
-                "natives/v4-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v5-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -96,10 +83,12 @@ public final class GamePackageManager {
             if (!new File(dir, MC_LIB).exists()) {
                 throw new IllegalStateException(MC_LIB + " not found in installed Minecraft");
             }
-            installStubs(dir);
+            installForced(dir);
+            stripMaesdkNeeded(dir);
             marker.createNewFile();
         } else {
-            installStubs(dir);
+            installForced(dir);
+            stripMaesdkNeeded(dir);
         }
 
         this.nativeLibDir = dir.getAbsolutePath();
@@ -121,7 +110,7 @@ public final class GamePackageManager {
                     String name = e.getName();
                     if (!name.startsWith("lib/" + ABI + "/") || !name.endsWith(".so")) continue;
                     String soName = name.substring(name.lastIndexOf('/') + 1);
-                    if (SKIP_LIBS.contains(soName)) {
+                    if (SKIP_EXTRACT.contains(soName)) {
                         Log.i(TAG, "skip extract: " + soName);
                         continue;
                     }
@@ -140,40 +129,67 @@ public final class GamePackageManager {
         }
     }
 
-    /** Copy pairip/maesdk stubs + real PlayFab from our APK jniLibs into natives dir. */
-    private void installStubs(File dir) {
-        for (String name : FORCE_FROM_APK) {
+    private void installForced(File dir) {
+        // pairip stub + real PlayFab from our APK
+        String[] names = { "libpairipcore.so", "libPlayFabMultiplayer.so" };
+        for (String name : names) {
             File dst = new File(dir, name);
-            // always overwrite — stubs are small; force replace any leftover real lib
             File src = new File(appContext.getApplicationInfo().nativeLibraryDir, name);
-            if (!src.exists()) {
-                // pull from APK
-                try {
-                    try (ZipFile zip = new ZipFile(appContext.getApplicationInfo().sourceDir)) {
-                        ZipEntry e = zip.getEntry("lib/" + ABI + "/" + name);
-                        if (e != null) {
-                            try (InputStream in = zip.getInputStream(e);
-                                 OutputStream os = new FileOutputStream(dst)) {
-                                byte[] buf = new byte[64 * 1024];
-                                int n;
-                                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
-                            }
-                            Log.i(TAG, "native from apk: " + name + " (" + dst.length() + ")");
-                            continue;
-                        }
-                    }
-                } catch (Exception ex) {
-                    Log.w(TAG, "stub apk " + name + ": " + ex.getMessage());
-                }
-                Log.w(TAG, "no stub available for " + name);
-                continue;
-            }
             try {
-                copy(src, dst);
-                Log.i(TAG, "native installed: " + name + " (" + dst.length() + ")");
+                if (src.exists()) {
+                    copy(src, dst);
+                    Log.i(TAG, "native installed: " + name + " (" + dst.length() + ")");
+                    continue;
+                }
+                try (ZipFile zip = new ZipFile(appContext.getApplicationInfo().sourceDir)) {
+                    ZipEntry e = zip.getEntry("lib/" + ABI + "/" + name);
+                    if (e != null) {
+                        try (InputStream in = zip.getInputStream(e);
+                             OutputStream os = new FileOutputStream(dst)) {
+                            byte[] buf = new byte[64 * 1024];
+                            int n;
+                            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                        }
+                        Log.i(TAG, "native from apk: " + name + " (" + dst.length() + ")");
+                    }
+                }
             } catch (Exception e) {
-                Log.w(TAG, "stub copy " + name + ": " + e.getMessage());
+                Log.w(TAG, "install " + name + ": " + e.getMessage());
             }
+        }
+    }
+
+    /** Remove DT_NEEDED libmaesdk.so from libminecraftpe.so via bundled patchelf. */
+    private void stripMaesdkNeeded(File dir) {
+        File mc = new File(dir, MC_LIB);
+        if (!mc.exists()) return;
+        try {
+            File bin = new File(appContext.getFilesDir(), "patchelf");
+            if (!bin.exists() || bin.length() < 1000) {
+                try (InputStream in = appContext.getAssets().open("tools/patchelf");
+                     OutputStream out = new FileOutputStream(bin)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                //noinspection ResultOfMethodCallIgnored
+                bin.setExecutable(true, false);
+            }
+            ProcessBuilder pb = new ProcessBuilder(
+                    bin.getAbsolutePath(),
+                    "--remove-needed", "libmaesdk.so",
+                    mc.getAbsolutePath()
+            );
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            String out;
+            try (InputStream in = p.getInputStream()) {
+                out = new String(in.readAllBytes());
+            }
+            int code = p.waitFor();
+            Log.i(TAG, "patchelf remove-needed libmaesdk.so exit=" + code + " " + out.trim());
+        } catch (Exception e) {
+            Log.w(TAG, "patchelf failed: " + e.getMessage());
         }
     }
 
