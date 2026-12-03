@@ -103,6 +103,28 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             Log.i(TAG, "Starting MinecraftActivity...")
+            // CRITICAL: MainActivity.<clinit> runs during activity instantiation (before onCreate)
+            // and calls System.loadLibrary which needs libc++_shared already in-process.
+            // Extract/preload must happen HERE, before startActivity.
+            try {
+                val gpm = GamePackageManager.get(this)
+                // Only the C++ runtime is required before class init; rest loads in onCreate.
+                val cxx = java.io.File(gpm.nativeLibDir, "libc++_shared.so")
+                if (cxx.exists()) {
+                    System.load(cxx.absolutePath)
+                    Log.i(TAG, "pre-start loaded libc++_shared.so")
+                } else {
+                    val fallback = YoimApplication.minecraftNativeLibDir?.let { java.io.File(it, "libc++_shared.so") }
+                    if (fallback != null && fallback.exists()) {
+                        System.load(fallback.absolutePath)
+                        Log.i(TAG, "pre-start loaded libc++_shared.so (fallback)")
+                    } else {
+                        Log.w(TAG, "libc++_shared.so not found for pre-start load")
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "pre-start native prep failed", t)
+            }
             val intent = Intent().setClassName(packageName, "com.yoim.launcher.MinecraftActivity")
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
