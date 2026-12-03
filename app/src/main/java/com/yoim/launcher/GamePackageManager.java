@@ -32,11 +32,18 @@ public final class GamePackageManager {
     private static final String MC_LIB = "libminecraftpe.so";
 
     /** Never extract these from the game — use our stubs instead. */
+    /** Integrity / anti-tamper that SIGSEGV under custom package → stub only. */
     private static final Set<String> SKIP_LIBS = Set.of(
+            "libpairipcore.so",
+            "libmaesdk.so"
+    );
+
+    /** Always force our jniLibs copy into natives dir (real PlayFab, stub maesdk/pairip). */
+    private static final String[] FORCE_FROM_APK = {
             "libpairipcore.so",
             "libmaesdk.so",
             "libPlayFabMultiplayer.so"
-    );
+    };
 
     private static final String[] LOAD_ORDER = {
             "libc++_shared.so",
@@ -78,7 +85,7 @@ public final class GamePackageManager {
         long ver = pi.getLongVersionCode();
         // bump cache key so old real-maesdk caches are discarded
         File dir = new File(context.getFilesDir(),
-                "natives/v2-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v3-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -134,9 +141,9 @@ public final class GamePackageManager {
         }
     }
 
-    /** Install SONAME-correct stubs from our APK jniLibs for skipped libs. */
+    /** Copy pairip/maesdk stubs + real PlayFab from our APK jniLibs into natives dir. */
     private void installStubs(File dir) {
-        for (String name : SKIP_LIBS) {
+        for (String name : FORCE_FROM_APK) {
             File dst = new File(dir, name);
             // always overwrite — stubs are small; force replace any leftover real lib
             File src = new File(appContext.getApplicationInfo().nativeLibraryDir, name);
@@ -152,7 +159,7 @@ public final class GamePackageManager {
                                 int n;
                                 while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
                             }
-                            Log.i(TAG, "stub from apk: " + name + " (" + dst.length() + ")");
+                            Log.i(TAG, "native from apk: " + name + " (" + dst.length() + ")");
                             continue;
                         }
                     }
@@ -164,7 +171,7 @@ public final class GamePackageManager {
             }
             try {
                 copy(src, dst);
-                Log.i(TAG, "stub installed: " + name + " (" + dst.length() + ")");
+                Log.i(TAG, "native installed: " + name + " (" + dst.length() + ")");
             } catch (Exception e) {
                 Log.w(TAG, "stub copy " + name + ": " + e.getMessage());
             }
