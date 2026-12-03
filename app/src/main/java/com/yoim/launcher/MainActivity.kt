@@ -104,23 +104,31 @@ class MainActivity : AppCompatActivity() {
         try {
             Log.i(TAG, "Starting MinecraftActivity...")
             // CRITICAL: MainActivity.<clinit> runs during activity instantiation (before onCreate)
-            // and calls System.loadLibrary which needs libc++_shared already in-process.
-            // Extract/preload must happen HERE, before startActivity.
+            // and calls System.loadLibrary("c++_shared"). We must:
+            //  1) extract natives to app files dir
+            //  2) put that dir FIRST on the ClassLoader native search path
+            //  3) System.load absolute path so the soname is already mapped
             try {
                 val gpm = GamePackageManager.get(this)
-                // Only the C++ runtime is required before class init; rest loads in onCreate.
-                val cxx = java.io.File(gpm.nativeLibDir, "libc++_shared.so")
+                val nativeDir = gpm.nativeLibDir
+                MinecraftLoader.prependNativeDir(classLoader, nativeDir)
+                // also on the app classloader used by injected classes
+                YoimApplication.minecraftClassLoader?.let {
+                    MinecraftLoader.prependNativeDir(it, nativeDir)
+                }
+                val cxx = java.io.File(nativeDir, "libc++_shared.so")
                 if (cxx.exists()) {
                     System.load(cxx.absolutePath)
-                    Log.i(TAG, "pre-start loaded libc++_shared.so")
+                    Log.i(TAG, "pre-start System.load libc++_shared.so OK")
                 } else {
-                    val fallback = YoimApplication.minecraftNativeLibDir?.let { java.io.File(it, "libc++_shared.so") }
-                    if (fallback != null && fallback.exists()) {
-                        System.load(fallback.absolutePath)
-                        Log.i(TAG, "pre-start loaded libc++_shared.so (fallback)")
-                    } else {
-                        Log.w(TAG, "libc++_shared.so not found for pre-start load")
-                    }
+                    Log.e(TAG, "libc++_shared.so missing after extract: $nativeDir")
+                }
+                // Warm the soname through loadLibrary as well (should now resolve to our dir)
+                try {
+                    System.loadLibrary("c++_shared")
+                    Log.i(TAG, "pre-start loadLibrary(c++_shared) OK")
+                } catch (t: Throwable) {
+                    Log.w(TAG, "pre-start loadLibrary(c++_shared): ${t.message}")
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "pre-start native prep failed", t)

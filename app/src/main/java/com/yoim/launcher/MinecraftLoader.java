@@ -6,6 +6,7 @@ import android.util.Log;
 
 import java.io.File;
 import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.List;
 
@@ -36,6 +37,81 @@ final class MinecraftLoader {
 
         Log.i(TAG, "Injected Minecraft dex + natives into " + appLoader);
         return appLoader;
+    }
+
+    /**
+     * Put our extracted natives directory FIRST so System.loadLibrary("c++_shared")
+     * resolves to files/natives/.../libc++_shared.so instead of /system_ext.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static void prependNativeDir(ClassLoader cl, String nativeDir) {
+        if (nativeDir == null) return;
+        File dir = new File(nativeDir);
+        if (!dir.isDirectory()) {
+            Log.w(TAG, "prependNativeDir: not a dir: " + nativeDir);
+            return;
+        }
+        try {
+            Object pathList = pathList(cl);
+
+            // nativeLibraryDirectories (List<File>)
+            Field dirsF = pathList.getClass().getDeclaredField("nativeLibraryDirectories");
+            dirsF.setAccessible(true);
+            List dirs = (List) dirsF.get(pathList);
+            // remove existing occurrence then insert at front
+            dirs.remove(dir);
+            dirs.add(0, dir);
+
+            // nativeLibraryPathElements (array of NativeLibraryElement)
+            Field elemsF = pathList.getClass().getDeclaredField("nativeLibraryPathElements");
+            elemsF.setAccessible(true);
+            Object oldElems = elemsF.get(pathList);
+            Class<?> elemClass = oldElems.getClass().getComponentType();
+
+            Object newElem = null;
+            // NativeLibraryElement(File) constructor
+            for (Constructor<?> c : elemClass.getDeclaredConstructors()) {
+                Class<?>[] pts = c.getParameterTypes();
+                if (pts.length == 1 && pts[0] == File.class) {
+                    c.setAccessible(true);
+                    newElem = c.newInstance(dir);
+                    break;
+                }
+            }
+            if (newElem == null) {
+                // some versions: (File, boolean) or similar
+                for (Constructor<?> c : elemClass.getDeclaredConstructors()) {
+                    Class<?>[] pts = c.getParameterTypes();
+                    if (pts.length >= 1 && pts[0] == File.class) {
+                        c.setAccessible(true);
+                        Object[] args = new Object[pts.length];
+                        args[0] = dir;
+                        for (int i = 1; i < pts.length; i++) {
+                            if (pts[i] == boolean.class) args[i] = Boolean.TRUE;
+                            else if (pts[i] == Boolean.class) args[i] = Boolean.TRUE;
+                            else args[i] = null;
+                        }
+                        newElem = c.newInstance(args);
+                        break;
+                    }
+                }
+            }
+
+            if (newElem != null) {
+                int oldLen = Array.getLength(oldElems);
+                Object merged = Array.newInstance(elemClass, oldLen + 1);
+                Array.set(merged, 0, newElem);
+                System.arraycopy(oldElems, 0, merged, 1, oldLen);
+                elemsF.set(pathList, merged);
+                Log.i(TAG, "prepended native dir to pathElements: " + nativeDir);
+            } else {
+                Log.w(TAG, "could not construct NativeLibraryElement; dirs list only");
+            }
+
+            Log.i(TAG, "prepended native dir: " + nativeDir);
+        } catch (Throwable t) {
+            Log.e(TAG, "prependNativeDir failed", t);
+        }
     }
 
     private static Object pathList(ClassLoader cl) throws Exception {
