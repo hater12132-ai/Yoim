@@ -12,13 +12,9 @@ import java.util.List;
 import dalvik.system.PathClassLoader;
 
 /**
- * Makes Minecraft's classes and native libs visible to OUR app ClassLoader, so the
- * system's stock "load class by name from the app loader" path can create
- * MinecraftActivity (whose superclass lives in the Minecraft APK). No
- * AppComponentFactory / Instrumentation involvement, and Minecraft's own
- * AppComponentFactory (which is what pulled in libpairipcore) is never created.
- *
- * Uses reflection on BaseDexClassLoader.pathList (greylisted, still allowed).
+ * Makes Minecraft's classes and native libs visible to OUR app ClassLoader.
+ * Also preloads critical native libs by absolute path so the linker namespace
+ * does not try to pull /system_ext/lib64/libc++_shared.so.
  */
 final class MinecraftLoader {
     private static final String TAG = "YoimLoader";
@@ -34,19 +30,61 @@ final class MinecraftLoader {
         }
 
         ClassLoader appLoader = ctx.getClassLoader();
-        // Scratch loader, only used to parse the APKs into dex / native "elements".
         PathClassLoader scratch = new PathClassLoader(apks.toString(), ai.nativeLibraryDir, appLoader.getParent());
 
         Object appList = pathList(appLoader);
         Object mcList = pathList(scratch);
 
-        // Our own classes first, Minecraft's after (ours win on duplicate androidx/kotlin classes).
+        // Ours first, Minecraft after (we win on duplicate androidx/kotlin classes).
         mergeArrays(appList, mcList, "dexElements");
-        mergeArrays(appList, mcList, "nativeLibraryPathElements"); // findLibrary() on API 26+
+        mergeArrays(appList, mcList, "nativeLibraryPathElements");
         mergeLists(appList, mcList, "nativeLibraryDirectories");
 
         Log.i(TAG, "Injected Minecraft dex + natives into " + appLoader);
+
+        // Critical: load Minecraft's own C++ runtime and core libs by absolute path
+        // BEFORE any code path that triggers MainActivity.<clinit>.
+        preloadNatives(ai.nativeLibraryDir);
+
         return appLoader;
+    }
+
+    /**
+     * Absolute-path System.load() is the reliable way to satisfy native deps
+     * when the ClassLoader namespace is restricted (clns-10).
+     */
+    private static void preloadNatives(String nativeLibDir) {
+        if (nativeLibDir == null) return;
+        File dir = new File(nativeLibDir);
+        if (!dir.isDirectory()) {
+            Log.w(TAG, "nativeLibraryDir missing: " + nativeLibDir);
+            return;
+        }
+
+        // Order matters: C++ runtime first, then common deps, then the game.
+        String[] libs = {
+                "libc++_shared.so",
+                "libfmod.so",
+                "libHttpClient.Android.so",
+                "libmaesdk.so",
+                "libPlayFabMultiplayer.so",
+                "libminecraftpe.so"
+        };
+
+        for (String name : libs) {
+            File f = new File(dir, name);
+            if (!f.exists()) {
+                Log.w(TAG, "skip missing: " + f.getAbsolutePath());
+                continue;
+            }
+            try {
+                System.load(f.getAbsolutePath());
+                Log.i(TAG, "preloaded: " + name);
+            } catch (Throwable t) {
+                // Non-fatal for optional libs; fatal ones will still show later.
+                Log.e(TAG, "preload failed: " + name + " -> " + t.getMessage());
+            }
+        }
     }
 
     private static Object pathList(ClassLoader cl) throws Exception {
@@ -74,7 +112,7 @@ final class MinecraftLoader {
             f.setAccessible(true);
             ((List) f.get(dst)).addAll((List) f.get(src));
         } catch (Throwable t) {
-            Log.w(TAG, "could not merge " + name, t); // non-fatal, the Elements array is what counts
+            Log.w(TAG, "could not merge " + name, t);
         }
     }
 }

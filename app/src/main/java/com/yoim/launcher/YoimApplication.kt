@@ -116,7 +116,7 @@ class YoimApplication : Application() {
             var c: Class<*>? = Class.forName("com.mojang.minecraftpe.MainActivity", false, minecraftClassLoader)
             while (c != null) { chain.append(c.name).append(" <- "); c = c.superclass }
             Log.i(TAG, "Minecraft MainActivity chain: $chain")
-            Log.i(TAG, "Minecraft loader ready (v0.5.0)")
+            Log.i(TAG, "Minecraft loader ready (v0.5.1)")
 
         } catch (e: PackageManager.NameNotFoundException) {
             Log.e(TAG, "Minecraft is not installed", e)
