@@ -32,10 +32,9 @@ public final class GamePackageManager {
     private static final String MC_LIB = "libminecraftpe.so";
 
     /** Never extract these from the game — use our stubs instead. */
-    /** Integrity / anti-tamper that SIGSEGV under custom package → stub only. */
+    /** Only Google pairipcore is stubbed; maesdk is real (needs package spoof). */
     private static final Set<String> SKIP_LIBS = Set.of(
-            "libpairipcore.so",
-            "libmaesdk.so"
+            "libpairipcore.so"
     );
 
     /** Always force our jniLibs copy into natives dir (real PlayFab, stub maesdk/pairip). */
@@ -85,7 +84,7 @@ public final class GamePackageManager {
         long ver = pi.getLongVersionCode();
         // bump cache key so old real-maesdk caches are discarded
         File dir = new File(context.getFilesDir(),
-                "natives/v3-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v4-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
