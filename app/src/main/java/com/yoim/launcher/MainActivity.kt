@@ -2,8 +2,10 @@ package com.yoim.launcher
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.Environment
 import android.util.Log
 import android.widget.Toast
@@ -39,6 +41,12 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnSaveLog.setOnClickListener {
             saveLogcat()
+        }
+
+        // Long-press "Save log" -> dump Minecraft's manifest components as XML
+        binding.btnSaveLog.setOnLongClickListener {
+            dumpMinecraftManifest()
+            true
         }
 
         binding.btnInstall.setOnClickListener {
@@ -80,14 +88,79 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchMinecraftInside() {
+        // Mods are read from /sdcard/Yoim/mods -> ask for "all files access" once.
+        val prefs = getSharedPreferences("yoim", MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager() && !prefs.getBoolean("asked_all_files", false)) {
+            prefs.edit().putBoolean("asked_all_files", true).apply()
+            Toast.makeText(this, "Allow 'all files access' for /sdcard/Yoim/mods, then press Launch again", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+            return
+        }
         try {
-            Log.i(TAG, "Starting MinecraftHostActivity (proxy)...")
-            val intent = Intent(this, MinecraftHostActivity::class.java)
+            Log.i(TAG, "Starting MinecraftActivity...")
+            // String name on purpose: a class literal would load MinecraftActivity through the
+            // app ClassLoader, where its superclass (Minecraft MainActivity) does not exist.
+            val intent = Intent().setClassName(packageName, "com.yoim.launcher.MinecraftActivity")
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start host activity", e)
             Toast.makeText(this, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * Writes an XML snippet with every component / permission of the installed
+     * Minecraft, ready to paste into AndroidManifest.xml.
+     */
+    @Suppress("DEPRECATION")
+    private fun dumpMinecraftManifest() {
+        try {
+            val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+                PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS or
+                PackageManager.GET_PERMISSIONS
+            val pi = packageManager.getPackageInfo(MINECRAFT_PACKAGE, flags)
+            fun isGame(n: String) = n.startsWith("com.mojang.") || n.startsWith("com.microsoft.") || n.startsWith("com.xbox.")
+            val p = "android:process=\":minecraft\""
+            val sb = StringBuilder("<!-- Minecraft ${pi.versionName} (${pi.longVersionCode}) -->\n")
+
+            sb.append("\n<!-- ===== permissions ===== -->\n")
+            pi.requestedPermissions?.sorted()?.forEach { sb.append("<uses-permission android:name=\"$it\" />\n") }
+
+            for (game in listOf(true, false)) {
+                sb.append(if (game) "\n<!-- ===== GAME components (paste these) ===== -->\n"
+                          else "\n<!-- ===== LIBRARY components (usually skip) ===== -->\n")
+                pi.activities?.filter { isGame(it.name) == game && it.name != "com.mojang.minecraftpe.MainActivity" }?.forEach {
+                    sb.append("<activity android:name=\"${it.name}\" android:exported=\"${it.exported}\" $p />\n")
+                }
+                pi.services?.filter { isGame(it.name) == game }?.forEach {
+                    sb.append("<service android:name=\"${it.name}\" android:exported=\"${it.exported}\" $p />\n")
+                }
+                pi.receivers?.filter { isGame(it.name) == game }?.forEach {
+                    sb.append("<receiver android:name=\"${it.name}\" android:exported=\"${it.exported}\" $p />\n")
+                }
+                pi.providers?.filter { isGame(it.name) == game }?.forEach {
+                    val auth = (it.authority ?: "").replace(MINECRAFT_PACKAGE, "\${applicationId}")
+                    sb.append("<provider android:name=\"${it.name}\" android:authorities=\"$auth\" " +
+                        "android:exported=\"${it.exported}\" android:grantUriPermissions=\"${it.grantUriPermissions}\" $p />\n")
+                }
+            }
+
+            val dir = File(getExternalFilesDir(null), "logs").apply { mkdirs() }
+            val out = File(dir, "mc_manifest_snippet.xml")
+            out.writeText(sb.toString())
+            try {
+                val pub = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "YoimLogs").apply { mkdirs() }
+                out.copyTo(File(pub, out.name), overwrite = true)
+            } catch (e: Exception) { Log.w(TAG, "Could not copy to Downloads", e) }
+            Toast.makeText(this, "Saved Downloads/YoimLogs/${out.name}", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Log.e(TAG, "Manifest dump failed", e)
+            Toast.makeText(this, "Dump failed: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 

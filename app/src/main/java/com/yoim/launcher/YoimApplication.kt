@@ -30,16 +30,33 @@ class YoimApplication : Application() {
         var minecraftApkPath: String? = null
             private set
 
+        /** Our own APK + native dir, used to build the child ClassLoader. */
+        @Volatile
+        var ownApkPath: String? = null
+            private set
+
+        @Volatile
+        var ownNativeLibDir: String? = null
+            private set
+
         @Volatile
         var instance: YoimApplication? = null
             private set
     }
 
+    // Content providers are instantiated BEFORE onCreate(), so Minecraft's loader
+    // must already exist by the time attachBaseContext() returns.
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        instance = this
+        ownApkPath = applicationInfo.sourceDir
+        ownNativeLibDir = applicationInfo.nativeLibraryDir
+        prepareMinecraftContext()
+    }
+
     override fun onCreate() {
         super.onCreate()
-        instance = this
-        Log.i(TAG, "YoimApplication onCreate (process=${currentProcessName()})")
-        prepareMinecraftContext()
+        Log.i(TAG, "YoimApplication onCreate (process=${currentProcessName()}) ready=${isMinecraftReady()}")
     }
 
     private fun currentProcessName(): String {
@@ -80,7 +97,7 @@ class YoimApplication : Application() {
             minecraftContext = ctx
             minecraftClassLoader = ctx.classLoader
 
-            Log.i(TAG, "Minecraft package context ready (v0.2.8)")
+            Log.i(TAG, "Minecraft package context ready (v0.4.0)")
             Log.i(TAG, "Minecraft ClassLoader = ${ctx.classLoader}")
 
         } catch (e: PackageManager.NameNotFoundException) {

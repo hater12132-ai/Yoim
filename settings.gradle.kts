@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Yoim"
 include(":app")
+include(":mcstubs")

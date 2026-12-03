@@ -11,8 +11,8 @@ android {
         applicationId = "com.yoim.launcher"
         minSdk = 28
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.2.10-instrumentation"
+        versionCode = 14
+        versionName = "0.4.0-client"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -53,6 +53,9 @@ android {
 }
 
 dependencies {
+    // Compile-time stub of com.mojang.minecraftpe.MainActivity (NOT packaged)
+    compileOnly(project(":mcstubs"))
+
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

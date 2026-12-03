@@ -57,15 +57,21 @@
             </intent-filter>
         </activity>
 
-        <!-- Proxy activity that tries to host Minecraft -->
+        <!-- Real Activity whose superclass is Minecraft's MainActivity.
+             Instantiated by YoimAppComponentFactory with a child ClassLoader. -->
         <activity
-            android:name=".MinecraftHostActivity"
+            android:name=".MinecraftActivity"
             android:exported="false"
             android:process=":minecraft"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode|screenLayout|smallestScreenSize|navigation"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape" />
+            android:screenOrientation="sensorLandscape">
+            <!-- Read by NativeActivity/GameActivity to find libminecraftpe.so -->
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="minecraftpe" />
+        </activity>
 
     </application>
 
