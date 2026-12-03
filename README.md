@@ -1,4 +1,6 @@
-# Yoim v0.4.0 - client
+# Yoim v0.5.0 - Minecraft dex injected into app loader (no factory path)
+
+# v0.4.0 - client
 
 Mods: drop arm64 *.so into /sdcard/Yoim/mods (loaded before the game starts).
 Long-press "Save log" to dump Minecraft manifest entries to Downloads/YoimLogs/mc_manifest_snippet.xml.

@@ -30,7 +30,6 @@ class YoimApplication : Application() {
         var minecraftApkPath: String? = null
             private set
 
-        /** Our own APK + native dir, used to build the child ClassLoader. */
         @Volatile
         var ownApkPath: String? = null
             private set
@@ -57,6 +56,21 @@ class YoimApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "YoimApplication onCreate (process=${currentProcessName()}) ready=${isMinecraftReady()}")
+        logInstrumentation()
+    }
+
+    /** Diagnostic: Instrumentation.mThread == null makes the system ignore our AppComponentFactory. */
+    private fun logInstrumentation() {
+        try {
+            val at = Class.forName("android.app.ActivityThread")
+            val thread = at.getMethod("currentActivityThread").invoke(null)
+            val f = at.getDeclaredField("mInstrumentation").apply { isAccessible = true }
+            val inst = f.get(thread)
+            val t = android.app.Instrumentation::class.java.getDeclaredField("mThread").apply { isAccessible = true }
+            Log.i(TAG, "Instrumentation=${inst?.javaClass?.name} mThread=${t.get(inst)}")
+        } catch (e: Throwable) {
+            Log.w(TAG, "Instrumentation diag failed: $e")
+        }
     }
 
     private fun currentProcessName(): String {
@@ -89,16 +103,20 @@ class YoimApplication : Application() {
                 Log.i(TAG, "libminecraftpe.so exists: ${mcpe.exists()}  path=${mcpe.absolutePath}")
             }
 
-            // Create package context (gives us ClassLoader + resources)
-            val ctx = createPackageContext(
-                MINECRAFT_PACKAGE,
-                CONTEXT_INCLUDE_CODE or CONTEXT_IGNORE_SECURITY
-            )
-            minecraftContext = ctx
-            minecraftClassLoader = ctx.classLoader
+            // Resources/assets only: NO CONTEXT_INCLUDE_CODE. Including code instantiates
+            // Minecraft's own AppComponentFactory (pairip), which loads libpairipcore and
+            // is the prime suspect for the broken Instrumentation seen in the v0.4.0 log.
+            minecraftContext = createPackageContext(MINECRAFT_PACKAGE, CONTEXT_IGNORE_SECURITY)
 
-            Log.i(TAG, "Minecraft package context ready (v0.4.0)")
-            Log.i(TAG, "Minecraft ClassLoader = ${ctx.classLoader}")
+            // Make Minecraft's classes + native libs visible to our own app ClassLoader.
+            minecraftClassLoader = MinecraftLoader.inject(this, MINECRAFT_PACKAGE)
+
+            // Load (don't initialise) the game's MainActivity just to prove resolution works.
+            val chain = StringBuilder()
+            var c: Class<*>? = Class.forName("com.mojang.minecraftpe.MainActivity", false, minecraftClassLoader)
+            while (c != null) { chain.append(c.name).append(" <- "); c = c.superclass }
+            Log.i(TAG, "Minecraft MainActivity chain: $chain")
+            Log.i(TAG, "Minecraft loader ready (v0.5.0)")
 
         } catch (e: PackageManager.NameNotFoundException) {
             Log.e(TAG, "Minecraft is not installed", e)
