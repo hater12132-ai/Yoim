@@ -76,7 +76,7 @@ class YoimApplication : Application() {
             c = c.superclass
         }
         Log.i(TAG, "Minecraft MainActivity chain: $chain")
-        Log.i(TAG, "Minecraft loader ready (v0.6.3-java-elf-strip)")
+        Log.i(TAG, "Minecraft loader ready (v0.6.4-appcompat-theme)")
     }
 
     fun isMinecraftReady(): Boolean {

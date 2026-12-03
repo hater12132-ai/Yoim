@@ -1,6 +1,5 @@
 package com.yoim.launcher;
 
-import android.content.Context;
 import android.content.res.AssetManager;
 import android.content.res.Resources;
 import android.os.Build;
@@ -14,29 +13,20 @@ import android.view.WindowManager;
 import android.widget.Toast;
 
 /**
- * Real Activity whose superclass is Minecraft's MainActivity (resolved via
- * injected ClassLoader). Loads natives the PE-Launcher way before super.onCreate.
+ * Host activity: superclass is Mojang MainActivity (via injected ClassLoader).
+ * Natives are loaded before super.onCreate so &lt;clinit&gt; / JNI already see them.
  */
 public class MinecraftActivity extends com.mojang.minecraftpe.MainActivity {
     private static final String TAG = "YoimMC";
-    private static final String MC_PACKAGE = "com.mojang.minecraftpe";
 
-    private Resources mcResources;
     private GamePackageManager gameManager;
-
-    @Override
-    protected void attachBaseContext(Context newBase) {
-        super.attachBaseContext(newBase);
-        try {
-            Context mc = newBase.createPackageContext(MC_PACKAGE, Context.CONTEXT_IGNORE_SECURITY);
-            mcResources = mc.getResources();
-        } catch (Exception e) {
-            Log.e(TAG, "Could not get Minecraft resources", e);
-        }
-    }
+    private Resources mcResources;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // AppCompat theme required by GameActivity / MainActivity chain
+        setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar);
+
         try {
             gameManager = GamePackageManager.get(this);
             Log.i(TAG, "Loading natives from " + gameManager.getNativeLibDir());
@@ -45,23 +35,30 @@ public class MinecraftActivity extends com.mojang.minecraftpe.MainActivity {
         } catch (Throwable t) {
             Log.e(TAG, "Native load failed", t);
             Toast.makeText(this, "Native load failed: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            // Still call super so we don't hit SuperNotCalledException
+            try { super.onCreate(savedInstanceState); } catch (Throwable ignore) {}
             finish();
             return;
         }
 
-        applyQol();
         try {
             super.onCreate(savedInstanceState);
+            Log.i(TAG, "super.onCreate OK");
         } catch (Throwable t) {
             Log.e(TAG, "super.onCreate failed", t);
             Toast.makeText(this, "Game start failed: " + t.getMessage(), Toast.LENGTH_LONG).show();
             finish();
+            return;
         }
+
+        // Window/decor exist only after super.onCreate
+        applyQol();
     }
 
     @SuppressWarnings("deprecation")
     private void applyQol() {
         final Window w = getWindow();
+        if (w == null) return;
         try {
             w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } catch (Throwable t) { Log.w(TAG, "keep-screen-on", t); }
@@ -91,6 +88,7 @@ public class MinecraftActivity extends com.mojang.minecraftpe.MainActivity {
     private void hideSystemBars() {
         try {
             Window w = getWindow();
+            if (w == null) return;
             if (Build.VERSION.SDK_INT >= 30) {
                 w.setDecorFitsSystemWindows(false);
                 WindowInsetsController c = w.getInsetsController();

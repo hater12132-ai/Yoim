@@ -5,12 +5,9 @@ import android.util.Log;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.channels.FileChannel;
 
 /**
- * Minimal ELF64 DT_NEEDED stripper. Removes a named shared-lib dependency so
- * the dynamic linker will not load it (used to drop libmaesdk.so which SIGSEGVs
- * under a non-Mojang package).
+ * Stream-friendly ELF64 DT_NEEDED stripper — only reads headers / dynamic segment.
  */
 public final class ElfNeededStripper {
     private static final String TAG = "YoimELF";
@@ -18,142 +15,121 @@ public final class ElfNeededStripper {
     private ElfNeededStripper() {}
 
     public static boolean removeNeeded(String path, String soName) {
-        try (RandomAccessFile raf = new RandomAccessFile(path, "rw");
-             FileChannel ch = raf.getChannel()) {
+        try (RandomAccessFile raf = new RandomAccessFile(path, "rw")) {
             long size = raf.length();
-            if (size < 64 || size > 200_000_000L) {
-                Log.w(TAG, "bad size " + size);
+            if (size < 64) {
+                Log.w(TAG, "too small " + size);
                 return false;
             }
-            ByteBuffer buf = ByteBuffer.allocate((int) size).order(ByteOrder.LITTLE_ENDIAN);
-            ch.read(buf, 0);
-            buf.flip();
 
-            // ELF header
-            if (buf.get(0) != 0x7f || buf.get(1) != 'E' || buf.get(2) != 'L' || buf.get(3) != 'F') {
+            byte[] ehdr = new byte[64];
+            raf.seek(0);
+            raf.readFully(ehdr);
+            ByteBuffer h = ByteBuffer.wrap(ehdr).order(ByteOrder.LITTLE_ENDIAN);
+            if (h.get(0) != 0x7f || h.get(1) != 'E' || h.get(2) != 'L' || h.get(3) != 'F') {
                 Log.w(TAG, "not ELF");
                 return false;
             }
-            if (buf.get(4) != 2) { // ELFCLASS64
+            if (h.get(4) != 2) {
                 Log.w(TAG, "not ELF64");
                 return false;
             }
 
-            long e_phoff = buf.getLong(32);
-            int e_phentsize = buf.getShort(54) & 0xffff;
-            int e_phnum = buf.getShort(56) & 0xffff;
+            long e_phoff = h.getLong(32);
+            int e_phentsize = h.getShort(54) & 0xffff;
+            int e_phnum = h.getShort(56) & 0xffff;
 
-            long dynOff = -1;
-            long dynSize = 0;
+            long dynFoff = -1, dynSize = 0, dynVaddr = -1;
+            // Collect PT_LOAD for VA mapping
+            long[] loadOff = new long[e_phnum];
+            long[] loadVaddr = new long[e_phnum];
+            long[] loadFilesz = new long[e_phnum];
+            int loadCount = 0;
+
             for (int i = 0; i < e_phnum; i++) {
-                int pos = (int) (e_phoff + (long) i * e_phentsize);
-                int p_type = buf.getInt(pos);
-                if (p_type == 2) { // PT_DYNAMIC
-                    dynOff = buf.getLong(pos + 8);  // p_offset
-                    dynSize = buf.getLong(pos + 32); // p_filesz
-                    break;
+                byte[] ph = new byte[e_phentsize];
+                raf.seek(e_phoff + (long) i * e_phentsize);
+                raf.readFully(ph);
+                ByteBuffer p = ByteBuffer.wrap(ph).order(ByteOrder.LITTLE_ENDIAN);
+                int p_type = p.getInt(0);
+                long p_offset = p.getLong(8);
+                long p_vaddr = p.getLong(16);
+                long p_filesz = p.getLong(32);
+                if (p_type == 1) { // PT_LOAD
+                    loadOff[loadCount] = p_offset;
+                    loadVaddr[loadCount] = p_vaddr;
+                    loadFilesz[loadCount] = p_filesz;
+                    loadCount++;
+                } else if (p_type == 2) { // PT_DYNAMIC
+                    dynFoff = p_offset;
+                    dynVaddr = p_vaddr;
+                    dynSize = p_filesz;
                 }
             }
-            if (dynOff < 0) {
+            if (dynFoff < 0) {
                 Log.w(TAG, "no PT_DYNAMIC");
                 return false;
             }
 
-            // Find DT_STRTAB / DT_STRSZ
-            long strtabAddr = -1;
-            long strsz = -1;
-            long dynAddr = -1;
-            // Need virt addr of dynamic for VA->file; use p_vaddr from PT_DYNAMIC
-            long dynVaddr = -1;
-            long dynFoff = dynOff;
-            for (int i = 0; i < e_phnum; i++) {
-                int pos = (int) (e_phoff + (long) i * e_phentsize);
-                int p_type = buf.getInt(pos);
-                if (p_type == 2) {
-                    dynVaddr = buf.getLong(pos + 16); // p_vaddr
-                    dynFoff = buf.getLong(pos + 8);
-                    dynSize = buf.getLong(pos + 32);
-                    break;
-                }
-            }
-
-            // First pass: find STRTAB
             int dynCount = (int) (dynSize / 16);
+            byte[] dyn = new byte[(int) dynSize];
+            raf.seek(dynFoff);
+            raf.readFully(dyn);
+            ByteBuffer d = ByteBuffer.wrap(dyn).order(ByteOrder.LITTLE_ENDIAN);
+
+            long strtabAddr = -1;
             for (int i = 0; i < dynCount; i++) {
-                int pos = (int) (dynFoff + (long) i * 16);
-                long tag = buf.getLong(pos);
-                long val = buf.getLong(pos + 8);
+                long tag = d.getLong(i * 16);
+                long val = d.getLong(i * 16 + 8);
                 if (tag == 5) strtabAddr = val; // DT_STRTAB
-                if (tag == 10) strsz = val;     // DT_STRSZ
             }
             if (strtabAddr < 0) {
                 Log.w(TAG, "no DT_STRTAB");
                 return false;
             }
 
-            // Map VA of strtab to file offset via program headers
-            long strtabOff = vaddrToOffset(buf, e_phoff, e_phentsize, e_phnum, strtabAddr);
+            long strtabOff = -1;
+            for (int i = 0; i < loadCount; i++) {
+                if (strtabAddr >= loadVaddr[i] && strtabAddr < loadVaddr[i] + loadFilesz[i]) {
+                    strtabOff = loadOff[i] + (strtabAddr - loadVaddr[i]);
+                    break;
+                }
+            }
             if (strtabOff < 0) {
-                Log.w(TAG, "strtab vaddr map failed");
+                Log.w(TAG, "strtab map failed");
                 return false;
             }
 
             boolean changed = false;
             for (int i = 0; i < dynCount; i++) {
-                int pos = (int) (dynFoff + (long) i * 16);
-                long tag = buf.getLong(pos);
-                long val = buf.getLong(pos + 8);
+                long tag = d.getLong(i * 16);
+                long val = d.getLong(i * 16 + 8);
                 if (tag != 1) continue; // DT_NEEDED
-                int nameOff = (int) (strtabOff + val);
-                if (nameOff < 0 || nameOff >= size) continue;
-                String name = readCString(buf, nameOff);
+                raf.seek(strtabOff + val);
+                StringBuilder sb = new StringBuilder();
+                int b;
+                while ((b = raf.read()) > 0) sb.append((char) b);
+                String name = sb.toString();
                 if (soName.equals(name)) {
-                    // Turn into DT_NULL so linker ignores it
-                    buf.putLong(pos, 0);     // DT_NULL
-                    buf.putLong(pos + 8, 0);
+                    d.putLong(i * 16, 0);     // DT_NULL
+                    d.putLong(i * 16 + 8, 0);
                     changed = true;
                     Log.i(TAG, "stripped DT_NEEDED " + soName);
                 }
             }
 
             if (!changed) {
-                Log.i(TAG, "DT_NEEDED " + soName + " not present (already clean?)");
+                Log.i(TAG, "DT_NEEDED " + soName + " not present");
                 return true;
             }
 
-            ch.position(0);
-            buf.position(0);
-            ch.write(buf);
-            Log.i(TAG, "wrote patched " + path);
+            raf.seek(dynFoff);
+            raf.write(dyn);
+            Log.i(TAG, "wrote patched dynamic segment");
             return true;
         } catch (Exception e) {
             Log.e(TAG, "strip failed: " + e.getMessage(), e);
             return false;
         }
-    }
-
-    private static long vaddrToOffset(ByteBuffer buf, long e_phoff, int e_phentsize, int e_phnum, long vaddr) {
-        for (int i = 0; i < e_phnum; i++) {
-            int pos = (int) (e_phoff + (long) i * e_phentsize);
-            int p_type = buf.getInt(pos);
-            if (p_type != 1) continue; // PT_LOAD
-            long p_offset = buf.getLong(pos + 8);
-            long p_vaddr = buf.getLong(pos + 16);
-            long p_filesz = buf.getLong(pos + 32);
-            if (vaddr >= p_vaddr && vaddr < p_vaddr + p_filesz) {
-                return p_offset + (vaddr - p_vaddr);
-            }
-        }
-        return -1;
-    }
-
-    private static String readCString(ByteBuffer buf, int off) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = off; i < buf.capacity(); i++) {
-            byte b = buf.get(i);
-            if (b == 0) break;
-            sb.append((char) (b & 0xff));
-        }
-        return sb.toString();
     }
 }
