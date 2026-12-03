@@ -8,15 +8,14 @@ import android.util.Log
 import java.io.File
 
 /**
- * Spoofs package name to com.mojang.minecraftpe so integrity libs (maesdk)
- * accept us — same approach as PE Launcher ShinApp.
+ * Optionally spoofs package name to com.mojang.minecraftpe while the game is
+ * loading (maesdk integrity). UI / file IO use the real package.
  */
 class YoimApplication : Application() {
 
     companion object {
         private const val TAG = "Yoim"
         const val MINECRAFT_PACKAGE = "com.mojang.minecraftpe"
-        /** Reported to Xbox/MAE/PlayFab as the running package. */
         const val SPOOF_PACKAGE = "com.mojang.minecraftpe"
 
         @Volatile var minecraftContext: Context? = null
@@ -31,13 +30,29 @@ class YoimApplication : Application() {
             private set
         @Volatile var instance: YoimApplication? = null
             private set
+
+        /** Enable package spoof only around Minecraft native load / activity start. */
+        @JvmStatic
+        @Volatile
+        var spoofPackageName: Boolean = false
     }
 
-    override fun getPackageName(): String = SPOOF_PACKAGE
+    /** Real applicationId from the base context (never spoofed). */
+    @Volatile
+    var realPackageName: String = "com.yoim.launcher"
+        private set
 
-    override fun getOpPackageName(): String = SPOOF_PACKAGE
+    override fun getPackageName(): String {
+        return if (spoofPackageName) SPOOF_PACKAGE else realPackageName
+    }
+
+    override fun getOpPackageName(): String {
+        return if (spoofPackageName) SPOOF_PACKAGE else realPackageName
+    }
 
     override fun attachBaseContext(base: Context) {
+        // Capture real id before any spoof
+        realPackageName = base.packageName
         super.attachBaseContext(base)
         instance = this
         try {
@@ -50,7 +65,7 @@ class YoimApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Log.i(TAG, "YoimApplication onCreate pkg=${packageName} ready=${isMinecraftReady()} err=$lastError")
+        Log.i(TAG, "YoimApplication onCreate realPkg=$realPackageName spoof=$spoofPackageName ready=${isMinecraftReady()} err=$lastError")
     }
 
     private fun prepareMinecraftContext() {
@@ -69,7 +84,6 @@ class YoimApplication : Application() {
         Log.i(TAG, "Minecraft nativeLibraryDir: $minecraftNativeLibDir")
         Log.i(TAG, "libminecraftpe.so exists: ${File(appInfo.nativeLibraryDir, "libminecraftpe.so").exists()}")
 
-        // createPackageContext must use real installed package
         minecraftContext = createPackageContext(MINECRAFT_PACKAGE, CONTEXT_IGNORE_SECURITY)
         minecraftClassLoader = MinecraftLoader.inject(this, MINECRAFT_PACKAGE)
 
@@ -80,7 +94,7 @@ class YoimApplication : Application() {
             c = c.superclass
         }
         Log.i(TAG, "Minecraft MainActivity chain: $chain")
-        Log.i(TAG, "Minecraft loader ready (v0.6.0-spoof-pkg)")
+        Log.i(TAG, "Minecraft loader ready (v0.6.1-spoof-toggle)")
     }
 
     fun isMinecraftReady(): Boolean {

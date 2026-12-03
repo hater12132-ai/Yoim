@@ -103,6 +103,9 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             Log.i(TAG, "Starting MinecraftActivity...")
+            // maesdk checks package name — spoof only for the game process path
+            YoimApplication.spoofPackageName = true
+            Log.i(TAG, "package spoof enabled -> ${packageName}")
             // CRITICAL: MainActivity.<clinit> runs during activity instantiation (before onCreate)
             // and calls System.loadLibrary("c++_shared"). We must:
             //  1) extract natives to app files dir
@@ -195,59 +198,51 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveLogcat() {
         try {
+            // Always use public Downloads — avoids UID/package mismatch when spoof is on
+            val publicDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "YoimLogs"
+            ).apply { mkdirs() }
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val dir = File(getExternalFilesDir(null), "logs")
-            if (!dir.exists()) dir.mkdirs()
-
-            val logFile = File(dir, "yoim_$timestamp.txt")
+            val logFile = File(publicDir, "yoim_$timestamp.txt")
 
             val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "threadtime"))
             val reader = BufferedReader(InputStreamReader(process.inputStream))
             val writer = FileWriter(logFile)
-
             writer.write("=== Yoim Log ===\n")
             writer.write("Time: $timestamp\n")
-            writer.write("Package: $packageName\n")
+            writer.write("Package: ${YoimApplication.instance?.realPackageName ?: packageName}\n")
+            writer.write("Spoof: ${YoimApplication.spoofPackageName}\n")
             writer.write("================\n\n")
-
             var line: String?
             while (reader.readLine().also { line = it } != null) {
-                val l = line ?: continue
-                if (l.contains("Yoim") ||
-                    l.contains("yoim") ||
-                    l.contains("minecraftpe") ||
-                    l.contains("Minecraft") ||
-                    l.contains("AndroidRuntime") ||
-                    l.contains("FATAL") ||
-                    l.contains("Exception") ||
-                    l.contains("Error") ||
-                    l.contains("crash") ||
-                    l.contains("YoimHost") ||
-                    l.contains("YoimFactory")
+                if (line!!.contains("yoim", ignoreCase = true)
+                    || line!!.contains("Yoim", ignoreCase = false)
+                    || line!!.contains("minecraft", ignoreCase = true)
+                    || line!!.contains("nativeloader", ignoreCase = true)
+                    || line!!.contains("AndroidRuntime")
+                    || line!!.contains("DEBUG")
+                    || line!!.contains("libc")
+                    || line!!.contains("FATAL")
                 ) {
-                    writer.write(l)
+                    writer.write(line)
                     writer.write("\n")
                 }
             }
-
-            reader.close()
+            // Also dump full buffer tail for crashes
+            writer.write("\n=== full logcat tail ===\n")
+            val p2 = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "threadtime", "-t", "200"))
+            val r2 = BufferedReader(InputStreamReader(p2.inputStream))
+            while (r2.readLine().also { line = it } != null) {
+                writer.write(line)
+                writer.write("\n")
+            }
             writer.flush()
             writer.close()
+            reader.close()
 
-            val msg = "Log saved:\n${logFile.absolutePath}"
-            Log.i(TAG, msg)
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-
-            try {
-                val publicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "YoimLogs")
-                if (!publicDir.exists()) publicDir.mkdirs()
-                val publicFile = File(publicDir, logFile.name)
-                logFile.copyTo(publicFile, overwrite = true)
-                Toast.makeText(this, "Also copied to Downloads/YoimLogs/", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not copy to Downloads", e)
-            }
-
+            Log.i(TAG, "Log saved: ${logFile.absolutePath}")
+            Toast.makeText(this, "Saved: Downloads/YoimLogs/${logFile.name}", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save log", e)
             Toast.makeText(this, "Failed to save log: ${e.message}", Toast.LENGTH_LONG).show()
