@@ -5,32 +5,37 @@ import android.util.Log;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 
 /**
- * Stream-friendly ELF64 DT_NEEDED stripper — only reads headers / dynamic segment.
+ * Redirects a DT_NEEDED entry's soname string in-place so the linker resolves
+ * it to an already-loaded safe library (e.g. libmaesdk.so -> libfmod.so).
+ * Must NOT insert DT_NULL mid-array (that truncates the dynamic section).
  */
 public final class ElfNeededStripper {
     private static final String TAG = "YoimELF";
 
     private ElfNeededStripper() {}
 
-    public static boolean removeNeeded(String path, String soName) {
+    /**
+     * @param path   ELF file to patch
+     * @param soName dependency to redirect (e.g. "libmaesdk.so")
+     * @param redirectTo shorter-or-equal soname already loaded (e.g. "libfmod.so")
+     */
+    public static boolean redirectNeeded(String path, String soName, String redirectTo) {
+        if (redirectTo.length() > soName.length()) {
+            Log.w(TAG, "redirectTo longer than soName");
+            return false;
+        }
         try (RandomAccessFile raf = new RandomAccessFile(path, "rw")) {
             long size = raf.length();
-            if (size < 64) {
-                Log.w(TAG, "too small " + size);
-                return false;
-            }
+            if (size < 64) return false;
 
             byte[] ehdr = new byte[64];
             raf.seek(0);
             raf.readFully(ehdr);
             ByteBuffer h = ByteBuffer.wrap(ehdr).order(ByteOrder.LITTLE_ENDIAN);
-            if (h.get(0) != 0x7f || h.get(1) != 'E' || h.get(2) != 'L' || h.get(3) != 'F') {
-                Log.w(TAG, "not ELF");
-                return false;
-            }
-            if (h.get(4) != 2) {
+            if (h.get(0) != 0x7f || h.get(1) != 'E' || h.get(2) != 'L' || h.get(3) != 'F' || h.get(4) != 2) {
                 Log.w(TAG, "not ELF64");
                 return false;
             }
@@ -39,8 +44,7 @@ public final class ElfNeededStripper {
             int e_phentsize = h.getShort(54) & 0xffff;
             int e_phnum = h.getShort(56) & 0xffff;
 
-            long dynFoff = -1, dynSize = 0, dynVaddr = -1;
-            // Collect PT_LOAD for VA mapping
+            long dynFoff = -1, dynSize = 0;
             long[] loadOff = new long[e_phnum];
             long[] loadVaddr = new long[e_phnum];
             long[] loadFilesz = new long[e_phnum];
@@ -55,14 +59,13 @@ public final class ElfNeededStripper {
                 long p_offset = p.getLong(8);
                 long p_vaddr = p.getLong(16);
                 long p_filesz = p.getLong(32);
-                if (p_type == 1) { // PT_LOAD
+                if (p_type == 1) {
                     loadOff[loadCount] = p_offset;
                     loadVaddr[loadCount] = p_vaddr;
                     loadFilesz[loadCount] = p_filesz;
                     loadCount++;
-                } else if (p_type == 2) { // PT_DYNAMIC
+                } else if (p_type == 2) {
                     dynFoff = p_offset;
-                    dynVaddr = p_vaddr;
                     dynSize = p_filesz;
                 }
             }
@@ -79,9 +82,10 @@ public final class ElfNeededStripper {
 
             long strtabAddr = -1;
             for (int i = 0; i < dynCount; i++) {
-                long tag = d.getLong(i * 16);
-                long val = d.getLong(i * 16 + 8);
-                if (tag == 5) strtabAddr = val; // DT_STRTAB
+                if (d.getLong(i * 16) == 5) { // DT_STRTAB
+                    strtabAddr = d.getLong(i * 16 + 8);
+                    break;
+                }
             }
             if (strtabAddr < 0) {
                 Log.w(TAG, "no DT_STRTAB");
@@ -105,16 +109,22 @@ public final class ElfNeededStripper {
                 long tag = d.getLong(i * 16);
                 long val = d.getLong(i * 16 + 8);
                 if (tag != 1) continue; // DT_NEEDED
-                raf.seek(strtabOff + val);
+                long nameOff = strtabOff + val;
+                raf.seek(nameOff);
                 StringBuilder sb = new StringBuilder();
                 int b;
                 while ((b = raf.read()) > 0) sb.append((char) b);
                 String name = sb.toString();
                 if (soName.equals(name)) {
-                    d.putLong(i * 16, 0);     // DT_NULL
-                    d.putLong(i * 16 + 8, 0);
+                    // Overwrite string in-place with redirectTo + padding NULs
+                    byte[] neu = new byte[soName.length() + 1]; // keep same footprint
+                    byte[] src = redirectTo.getBytes(StandardCharsets.US_ASCII);
+                    System.arraycopy(src, 0, neu, 0, src.length);
+                    // rest already 0
+                    raf.seek(nameOff);
+                    raf.write(neu);
                     changed = true;
-                    Log.i(TAG, "stripped DT_NEEDED " + soName);
+                    Log.i(TAG, "redirected DT_NEEDED " + soName + " -> " + redirectTo);
                 }
             }
 
@@ -122,14 +132,17 @@ public final class ElfNeededStripper {
                 Log.i(TAG, "DT_NEEDED " + soName + " not present");
                 return true;
             }
-
-            raf.seek(dynFoff);
-            raf.write(dyn);
-            Log.i(TAG, "wrote patched dynamic segment");
+            Log.i(TAG, "string table patched (dynamic tags untouched)");
             return true;
         } catch (Exception e) {
-            Log.e(TAG, "strip failed: " + e.getMessage(), e);
+            Log.e(TAG, "redirect failed: " + e.getMessage(), e);
             return false;
         }
+    }
+
+    /** Back-compat entry used by GPM. */
+    public static boolean removeNeeded(String path, String soName) {
+        // Redirect to libfmod.so which we always load before minecraftpe
+        return redirectNeeded(path, soName, "libfmod.so");
     }
 }
