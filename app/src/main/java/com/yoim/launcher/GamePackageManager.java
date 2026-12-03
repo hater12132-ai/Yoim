@@ -20,9 +20,10 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Extract Minecraft natives into app-private storage and load them in a safe
- * order. Crash-prone integrity libs are skipped / replaced with the pairip stub.
- * Pattern taken from the open-source PE Launcher (kitsuri) approach.
+ * Extract Minecraft natives into app-private storage and load them safely.
+ * libmaesdk / PlayFab / pairipcore are replaced by SONAME-correct stubs
+ * (pairip stub patched with patchelf) so DT_NEEDED resolves without the
+ * real integrity libs SIGSEGV under a custom package.
  */
 public final class GamePackageManager {
     private static final String TAG = "YoimGPM";
@@ -30,24 +31,21 @@ public final class GamePackageManager {
     private static final String ABI = "arm64-v8a";
     private static final String MC_LIB = "libminecraftpe.so";
 
-    /** Only skip Google pairipcore (we ship a stub). PlayFab/maesdk must be real
-     *  files so libminecraftpe.so DT_NEEDED can resolve them by soname. */
+    /** Never extract these from the game — use our stubs instead. */
     private static final Set<String> SKIP_LIBS = Set.of(
-            "libpairipcore.so"
-    );
-
-    private static final Set<String> STUB_ONLY = Set.of(
-            "libpairipcore.so"
+            "libpairipcore.so",
+            "libmaesdk.so",
+            "libPlayFabMultiplayer.so"
     );
 
     private static final String[] LOAD_ORDER = {
             "libc++_shared.so",
-            "libpairipcore.so",      // → our stub via loadLibrary
+            "libpairipcore.so",
             "libfmod.so",
             "libMediaDecoders_Android.so",
             "libconscrypt_jni.so",
             "libHttpClient.Android.so",
-            "libmaesdk.so",          // skipped / stubbed
+            "libmaesdk.so",
             "libPlayFabMultiplayer.so",
             MC_LIB
     };
@@ -78,12 +76,12 @@ public final class GamePackageManager {
         }
 
         long ver = pi.getLongVersionCode();
+        // bump cache key so old real-maesdk caches are discarded
         File dir = new File(context.getFilesDir(),
-                "natives/" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v2-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
-            // wipe other versions
             File root = new File(context.getFilesDir(), "natives");
             File[] old = root.listFiles();
             if (old != null) for (File o : old) if (!o.equals(dir)) deleteRecursive(o);
@@ -92,12 +90,9 @@ public final class GamePackageManager {
             if (!new File(dir, MC_LIB).exists()) {
                 throw new IllegalStateException(MC_LIB + " not found in installed Minecraft");
             }
-            // Place harmless stubs for skipped libs so loadLibrary won't pull
-            // the real (crashing) copies from the game's lib dir.
             installStubs(dir);
             marker.createNewFile();
         } else {
-            // ensure stubs still present / real crash libs stay deleted
             installStubs(dir);
         }
 
@@ -139,84 +134,41 @@ public final class GamePackageManager {
         }
     }
 
-    /** Copy our pairip stub under the names of libs we refuse to load for real. */
+    /** Install SONAME-correct stubs from our APK jniLibs for skipped libs. */
     private void installStubs(File dir) {
-        File stubSrc = findPairipStub();
-        if (stubSrc == null) {
-            Log.w(TAG, "no pairip stub found to clone");
-            return;
-        }
-        for (String name : STUB_ONLY) {
+        for (String name : SKIP_LIBS) {
             File dst = new File(dir, name);
-            if (dst.exists() && dst.length() < 500_000) continue;
-            try {
-                copy(stubSrc, dst);
-                Log.i(TAG, "stub installed: " + name + " (" + dst.length() + " bytes)");
-            } catch (Exception e) {
-                Log.w(TAG, "stub copy failed for " + name + ": " + e.getMessage());
+            // always overwrite — stubs are small; force replace any leftover real lib
+            File src = new File(appContext.getApplicationInfo().nativeLibraryDir, name);
+            if (!src.exists()) {
+                // pull from APK
+                try {
+                    try (ZipFile zip = new ZipFile(appContext.getApplicationInfo().sourceDir)) {
+                        ZipEntry e = zip.getEntry("lib/" + ABI + "/" + name);
+                        if (e != null) {
+                            try (InputStream in = zip.getInputStream(e);
+                                 OutputStream os = new FileOutputStream(dst)) {
+                                byte[] buf = new byte[64 * 1024];
+                                int n;
+                                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                            }
+                            Log.i(TAG, "stub from apk: " + name + " (" + dst.length() + ")");
+                            continue;
+                        }
+                    }
+                } catch (Exception ex) {
+                    Log.w(TAG, "stub apk " + name + ": " + ex.getMessage());
+                }
+                Log.w(TAG, "no stub available for " + name);
+                continue;
             }
-        }
-        // Ensure PlayFab / maesdk exist in natives dir (from our jniLibs if extract skipped)
-        ensureFromApkLibs(dir, "libPlayFabMultiplayer.so");
-        ensureFromApkLibs(dir, "libmaesdk.so");
-    }
-
-    private void ensureFromApkLibs(File dir, String soName) {
-        File dst = new File(dir, soName);
-        if (dst.exists() && dst.length() > 500_000) return; // already a real lib
-        File src = new File(appContext.getApplicationInfo().nativeLibraryDir, soName);
-        if (src.exists()) {
             try {
                 copy(src, dst);
-                Log.i(TAG, "copied from nativeLibraryDir: " + soName + " (" + dst.length() + ")");
-                return;
+                Log.i(TAG, "stub installed: " + name + " (" + dst.length() + ")");
             } catch (Exception e) {
-                Log.w(TAG, "copy " + soName + ": " + e.getMessage());
+                Log.w(TAG, "stub copy " + name + ": " + e.getMessage());
             }
         }
-        try {
-            ApplicationInfo ai = appContext.getApplicationInfo();
-            try (ZipFile zip = new ZipFile(ai.sourceDir)) {
-                ZipEntry e = zip.getEntry("lib/" + ABI + "/" + soName);
-                if (e != null) {
-                    try (InputStream in = zip.getInputStream(e);
-                         OutputStream os = new FileOutputStream(dst)) {
-                        byte[] buf = new byte[64 * 1024];
-                        int n;
-                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
-                    }
-                    Log.i(TAG, "copied from apk: " + soName + " (" + dst.length() + ")");
-                    return;
-                }
-            }
-        } catch (Exception ex) {
-            Log.w(TAG, "apk copy " + soName + ": " + ex.getMessage());
-        }
-        Log.w(TAG, "missing " + soName + " for DT_NEEDED");
-    }
-
-    private File findPairipStub() {
-        // 1) Our APK's nativeLibraryDir
-        File a = new File(appContext.getApplicationInfo().nativeLibraryDir, "libpairipcore.so");
-        if (a.exists()) return a;
-        // 2) Extracted from our APK
-        try {
-            ApplicationInfo ai = appContext.getApplicationInfo();
-            try (ZipFile zip = new ZipFile(ai.sourceDir)) {
-                ZipEntry e = zip.getEntry("lib/" + ABI + "/libpairipcore.so");
-                if (e != null) {
-                    File tmp = new File(appContext.getCacheDir(), "libpairipcore_stub.so");
-                    try (InputStream in = zip.getInputStream(e);
-                         OutputStream os = new FileOutputStream(tmp)) {
-                        byte[] buf = new byte[64 * 1024];
-                        int n;
-                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
-                    }
-                    return tmp;
-                }
-            }
-        } catch (Exception ignored) {}
-        return null;
     }
 
     public void loadAllLibraries() {
