@@ -34,21 +34,13 @@ class YoimApplication : Application() {
             prepareMinecraftContext()
         } catch (t: Throwable) {
             lastError = t.toString()
-            Log.e(TAG, "prepareMinecraftContext failed in attachBaseContext", t)
+            Log.e(TAG, "prepareMinecraftContext failed", t)
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        Log.i(TAG, "YoimApplication onCreate process=${currentProcessName()} ready=${isMinecraftReady()} err=$lastError")
-    }
-
-    private fun currentProcessName(): String {
-        return try {
-            Application.getProcessName()
-        } catch (e: Exception) {
-            "unknown"
-        }
+        Log.i(TAG, "YoimApplication onCreate ready=${isMinecraftReady()} err=$lastError")
     }
 
     private fun prepareMinecraftContext() {
@@ -65,12 +57,7 @@ class YoimApplication : Application() {
         minecraftNativeLibDir = appInfo.nativeLibraryDir
         Log.i(TAG, "Minecraft APK path: $minecraftApkPath")
         Log.i(TAG, "Minecraft nativeLibraryDir: $minecraftNativeLibDir")
-
-        val libDir = File(appInfo.nativeLibraryDir)
-        if (libDir.exists()) {
-            val mcpe = File(libDir, "libminecraftpe.so")
-            Log.i(TAG, "libminecraftpe.so exists: ${mcpe.exists()}  path=${mcpe.absolutePath}")
-        }
+        Log.i(TAG, "libminecraftpe.so exists: ${File(appInfo.nativeLibraryDir, "libminecraftpe.so").exists()}")
 
         minecraftContext = createPackageContext(MINECRAFT_PACKAGE, CONTEXT_IGNORE_SECURITY)
         minecraftClassLoader = MinecraftLoader.inject(this, MINECRAFT_PACKAGE)
@@ -82,15 +69,7 @@ class YoimApplication : Application() {
             c = c.superclass
         }
         Log.i(TAG, "Minecraft MainActivity chain: $chain")
-
-        // Only in the game process: load Minecraft's libc++_shared.so so the
-        // restricted linker namespace does not fall back to /system_ext.
-        // Do NOT preload libmaesdk / PlayFab / fmod — they SIGSEGV early.
-        if (currentProcessName().endsWith(":minecraft")) {
-            MinecraftLoader.preloadCxxRuntime(minecraftNativeLibDir)
-        }
-
-        Log.i(TAG, "Minecraft loader ready (v0.5.3)")
+        Log.i(TAG, "Minecraft loader ready (v0.5.4-gpm)")
     }
 
     fun isMinecraftReady(): Boolean {

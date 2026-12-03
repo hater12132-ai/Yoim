@@ -11,14 +11,8 @@ import java.util.List;
 
 import dalvik.system.PathClassLoader;
 
-/**
- * Injects Minecraft dex + native search paths into our ClassLoader.
- * Only preloads libc++_shared.so (the namespace blocker). Other game libs
- * must be loaded by Minecraft itself in the correct order.
- */
 final class MinecraftLoader {
     private static final String TAG = "YoimLoader";
-    private static boolean cxxPreloaded = false;
 
     private MinecraftLoader() {}
 
@@ -42,31 +36,6 @@ final class MinecraftLoader {
 
         Log.i(TAG, "Injected Minecraft dex + natives into " + appLoader);
         return appLoader;
-    }
-
-    /**
-     * Only load Minecraft's own libc++_shared.so by absolute path.
-     * Loading libmaesdk / PlayFab / fmod early causes native SIGSEGV.
-     */
-    static void preloadCxxRuntime(String nativeLibDir) {
-        if (cxxPreloaded) return;
-        cxxPreloaded = true;
-
-        if (nativeLibDir == null) {
-            Log.w(TAG, "nativeLibDir null, skip cxx preload");
-            return;
-        }
-        File f = new File(nativeLibDir, "libc++_shared.so");
-        if (!f.exists()) {
-            Log.w(TAG, "libc++_shared.so not in " + nativeLibDir);
-            return;
-        }
-        try {
-            System.load(f.getAbsolutePath());
-            Log.i(TAG, "preloaded: libc++_shared.so");
-        } catch (Throwable t) {
-            Log.e(TAG, "cxx preload failed: " + t.getMessage());
-        }
     }
 
     private static Object pathList(ClassLoader cl) throws Exception {

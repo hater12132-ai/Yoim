@@ -62,7 +62,6 @@
         <activity
             android:name=".MinecraftActivity"
             android:exported="false"
-            android:process=":minecraft"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode|screenLayout|smallestScreenSize|navigation"
             android:launchMode="singleTask"
