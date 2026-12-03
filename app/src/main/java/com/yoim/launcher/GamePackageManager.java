@@ -71,7 +71,7 @@ public final class GamePackageManager {
 
         long ver = pi.getLongVersionCode();
         File dir = new File(context.getFilesDir(),
-                "natives/v5-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v6-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -159,37 +159,16 @@ public final class GamePackageManager {
         }
     }
 
-    /** Remove DT_NEEDED libmaesdk.so from libminecraftpe.so via bundled patchelf. */
+    /** Remove DT_NEEDED libmaesdk.so from libminecraftpe.so (pure Java ELF patch). */
     private void stripMaesdkNeeded(File dir) {
         File mc = new File(dir, MC_LIB);
         if (!mc.exists()) return;
-        try {
-            File bin = new File(appContext.getFilesDir(), "patchelf");
-            if (!bin.exists() || bin.length() < 1000) {
-                try (InputStream in = appContext.getAssets().open("tools/patchelf");
-                     OutputStream out = new FileOutputStream(bin)) {
-                    byte[] buf = new byte[64 * 1024];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                }
-                //noinspection ResultOfMethodCallIgnored
-                bin.setExecutable(true, false);
-            }
-            ProcessBuilder pb = new ProcessBuilder(
-                    bin.getAbsolutePath(),
-                    "--remove-needed", "libmaesdk.so",
-                    mc.getAbsolutePath()
-            );
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            String out;
-            try (InputStream in = p.getInputStream()) {
-                out = new String(in.readAllBytes());
-            }
-            int code = p.waitFor();
-            Log.i(TAG, "patchelf remove-needed libmaesdk.so exit=" + code + " " + out.trim());
-        } catch (Exception e) {
-            Log.w(TAG, "patchelf failed: " + e.getMessage());
+        boolean ok = ElfNeededStripper.removeNeeded(mc.getAbsolutePath(), "libmaesdk.so");
+        Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok);
+        // Also drop maesdk file so nothing accidental loads it
+        File mae = new File(dir, "libmaesdk.so");
+        if (mae.exists() && mae.delete()) {
+            Log.i(TAG, "deleted extracted libmaesdk.so");
         }
     }
 
