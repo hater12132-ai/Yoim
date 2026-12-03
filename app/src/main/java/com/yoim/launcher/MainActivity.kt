@@ -72,12 +72,13 @@ class MainActivity : AppCompatActivity() {
         val installed = isMinecraftInstalled()
         val ready = (application as? YoimApplication)?.isMinecraftReady() == true
 
+        val err = YoimApplication.lastError
         if (installed && ready) {
             binding.tvStatus.text = "Minecraft ready – press Launch Inside"
             binding.btnLaunchInside.isEnabled = true
             binding.btnInstall.isEnabled = false
         } else if (installed) {
-            binding.tvStatus.text = "Minecraft installed but context not ready"
+            binding.tvStatus.text = "Minecraft installed but context not ready\n" + (err ?: "")
             binding.btnLaunchInside.isEnabled = true
             binding.btnInstall.isEnabled = false
         } else {
@@ -102,8 +103,13 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             Log.i(TAG, "Starting MinecraftActivity...")
-            // String name on purpose: a class literal would load MinecraftActivity through the
-            // app ClassLoader, where its superclass (Minecraft MainActivity) does not exist.
+            // Preload C++ runtime from Minecraft's lib dir right before the game activity.
+            val libDir = (application as? YoimApplication)?.let { YoimApplication.minecraftNativeLibDir }
+            if (libDir != null) {
+                MinecraftLoader.preloadNatives(libDir)
+            } else {
+                Log.w(TAG, "No nativeLibDir — launching without preload")
+            }
             val intent = Intent().setClassName(packageName, "com.yoim.launcher.MinecraftActivity")
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
