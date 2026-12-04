@@ -24,7 +24,7 @@ class YoimApplication : Application() {
         super.attachBaseContext(base)
         try {
             MinecraftLoader.init(this)
-            Log.i(TAG, "Minecraft loader ready (v0.6.8-shin-spoof)")
+            Log.i(TAG, "Minecraft loader ready (v0.6.9-ascii-boot)")
         } catch (t: Throwable) {
             Log.e(TAG, "MinecraftLoader.init failed", t)
             loaderError = t

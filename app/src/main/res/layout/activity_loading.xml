@@ -1,121 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0A0E14">
+    android:background="#0A0E14"
+    android:keepScreenOn="true">
 
-    <LinearLayout
+    <com.yoim.launcher.AsciiLoadingView
+        android:id="@+id/asciiView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:gravity="center"
-        android:padding="24dp">
-
-        <!-- Top chrome -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="32dp">
-            <TextView
-                android:id="@+id/tl"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:fontFamily="monospace"
-                android:text="SYS://BOOT"
-                android:textColor="#6B6B63"
-                android:textSize="11sp" />
-            <TextView
-                android:id="@+id/tr"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="00:00"
-                android:textColor="#6B6B63"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/logo"
-            android:layout_width="160dp"
-            android:layout_height="160dp"
-            android:src="@drawable/logo_x"
-            android:contentDescription="@string/app_name"
-            android:scaleType="fitCenter"
-            android:layout_marginBottom="28dp" />
-
-        <!-- ASCII logo area (pixel X built from chars) -->
-        <TextView
-            android:id="@+id/asciiLogo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="#B4AE9A"
-            android:textSize="11sp"
-            android:lineSpacingExtra="1dp"
-            android:gravity="center"
-            android:layout_marginBottom="24dp" />
-
-        <TextView
-            android:id="@+id/bar"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="#B4AE9A"
-            android:textSize="13sp"
-            android:layout_marginBottom="8dp" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="32dp">
-            <TextView
-                android:id="@+id/msg"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:textColor="#6B6B63"
-                android:textSize="12sp"
-                android:minWidth="160dp" />
-            <TextView
-                android:id="@+id/pct"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:textColor="#6B6B63"
-                android:textSize="12sp"
-                android:layout_marginStart="12dp" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <!-- Bottom chrome -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-            <TextView
-                android:id="@+id/bl"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:fontFamily="monospace"
-                android:text="PLEASE WAIT"
-                android:textColor="#6B6B63"
-                android:textSize="11sp" />
-            <TextView
-                android:id="@+id/br"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="V0.6.8"
-                android:textColor="#6B6B63"
-                android:textSize="11sp" />
-        </LinearLayout>
-    </LinearLayout>
+        android:layout_height="match_parent" />
 </FrameLayout>
