@@ -110,7 +110,6 @@ class AsciiLoadingView @JvmOverloads constructor(
     init {
         buildCells()
         setBackgroundColor(bg)
-        post(ticker)
     }
 
     private fun rectDist(px: Float, py: Float, bx: Int, by: Int): Float {
@@ -237,6 +236,17 @@ class AsciiLoadingView @JvmOverloads constructor(
                 postDelayed(this, (1000 / FPS).toLong())
             }
         }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        removeCallbacks(ticker)
+        post(ticker)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(ticker)
+        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {

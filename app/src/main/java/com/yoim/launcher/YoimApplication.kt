@@ -2,8 +2,6 @@ package com.yoim.launcher
 
 import android.app.Application
 import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.util.Log
 
 /**
@@ -23,35 +21,62 @@ class YoimApplication : Application() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         try {
-            MinecraftLoader.init(this)
-            Log.i(TAG, "Minecraft loader ready (v0.6.9-ascii-boot)")
+            val ai = packageManager.getApplicationInfo(SPOOF, 0)
+            Log.i(TAG, "Minecraft APK path: ${ai.sourceDir}")
+            Log.i(TAG, "Minecraft nativeLibraryDir: ${ai.nativeLibraryDir}")
+            val pe = java.io.File(ai.nativeLibraryDir, "libminecraftpe.so")
+            Log.i(TAG, "libminecraftpe.so exists: ${pe.exists()}")
+            minecraftClassLoader = MinecraftLoader.inject(this, SPOOF)
+            // Probe MainActivity chain
+            try {
+                val cls = Class.forName("com.mojang.minecraftpe.MainActivity", false, classLoader)
+                val chain = StringBuilder()
+                var c: Class<*>? = cls
+                while (c != null) {
+                    chain.append(c.name).append(" <- ")
+                    c = c.superclass
+                }
+                Log.i(TAG, "Minecraft MainActivity chain: $chain")
+            } catch (t: Throwable) {
+                Log.w(TAG, "MainActivity probe: ${t.message}")
+            }
+            lastError = null
+            Log.i(TAG, "Minecraft loader ready (v0.6.10-build-fix)")
         } catch (t: Throwable) {
-            Log.e(TAG, "MinecraftLoader.init failed", t)
-            loaderError = t
+            Log.e(TAG, "MinecraftLoader failed", t)
+            lastError = t
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         instance = this
-        Log.i(TAG, "YoimApplication onCreate ready=${loaderError == null} err=${loaderError?.message}")
+        Log.i(TAG, "YoimApplication onCreate ready=${lastError == null} err=${lastError?.message}")
     }
+
+    fun isMinecraftReady(): Boolean = lastError == null && minecraftClassLoader != null
 
     companion object {
         private const val TAG = "Yoim"
         const val SPOOF = "com.mojang.minecraftpe"
+        /** Always true for PE-style permanent spoof. */
+        @JvmField
+        var spoofPackageName: Boolean = true
 
         @JvmStatic
         var instance: YoimApplication? = null
             private set
 
         @JvmStatic
-        var loaderError: Throwable? = null
+        var lastError: Throwable? = null
             private set
 
         @JvmStatic
-        fun getMinecraftClassLoader(): ClassLoader? =
-            MinecraftLoader.minecraftClassLoader
+        var minecraftClassLoader: ClassLoader? = null
+            private set
+
+        @JvmStatic
+        fun getMinecraftClassLoader(): ClassLoader? = minecraftClassLoader
 
         /** Real installed package for file I/O / logs (never spoofed). */
         @JvmStatic
