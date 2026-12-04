@@ -166,7 +166,7 @@ public final class GamePackageManager {
             return;
         }
         try {
-            boolean ok = ElfNeededStripper.redirectNeeded(pe, "libmaesdk.so", "libfmod.so");
+            boolean ok = ElfNeededStripper.redirectNeeded(pe.getAbsolutePath(), "libmaesdk.so", "libfmod.so");
             Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok);
         } catch (Throwable t) {
             Log.e(TAG, "strip failed", t);
