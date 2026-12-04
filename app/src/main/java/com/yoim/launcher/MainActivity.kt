@@ -209,7 +209,7 @@ class MainActivity : AppCompatActivity() {
             val writer = FileWriter(logFile)
             writer.write("=== Yoim Log ===\n")
             writer.write("Time: $timestamp\n")
-            writer.write("Package: ${YoimApplication.instance?.realPackageName ?: packageName}\n")
+            writer.write("Package: ${YoimApplication.realPackageName()}\n")
             writer.write("Spoof: ${YoimApplication.spoofPackageName}\n")
             writer.write("================\n\n")
             var line: String?

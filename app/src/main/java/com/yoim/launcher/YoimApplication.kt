@@ -41,7 +41,7 @@ class YoimApplication : Application() {
                 Log.w(TAG, "MainActivity probe: ${t.message}")
             }
             lastError = null
-            Log.i(TAG, "Minecraft loader ready (v0.6.10-build-fix)")
+            Log.i(TAG, "Minecraft loader ready (v0.6.11-realPackageName)")
         } catch (t: Throwable) {
             Log.e(TAG, "MinecraftLoader failed", t)
             lastError = t
@@ -79,7 +79,9 @@ class YoimApplication : Application() {
         fun getMinecraftClassLoader(): ClassLoader? = minecraftClassLoader
 
         /** Real installed package for file I/O / logs (never spoofed). */
+        const val REAL_PACKAGE = "com.yoim.launcher"
+
         @JvmStatic
-        fun realPackageName(): String = "com.yoim.launcher"
+        fun realPackageName(): String = REAL_PACKAGE
     }
 }
