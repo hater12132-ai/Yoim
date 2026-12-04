@@ -11,8 +11,8 @@ android {
         applicationId = "com.yoim.launcher"
         minSdk = 28
         targetSdk = 35
-        versionCode = 41
-        versionName = "0.6.15-launch-storage"
+        versionCode = 42
+        versionName = "0.6.16-maesdk-stub-redirect"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

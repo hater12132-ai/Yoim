@@ -71,7 +71,7 @@ public final class GamePackageManager {
 
         long ver = pi.getLongVersionCode();
         File dir = new File(context.getFilesDir(),
-                "natives/v10-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v11-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -98,8 +98,7 @@ public final class GamePackageManager {
             am = context.getAssets();
         }
         this.assetManager = am;
-        File maeDel = new File(dir, "libmaesdk.so");
-        if (maeDel.exists() && maeDel.delete()) Log.i(TAG, "deleted libmaesdk.so from extract (PE style)");
+        stripMaesdkNeeded(dir);
         Log.i(TAG, "natives ready at " + nativeLibDir);
     }
 
@@ -131,7 +130,7 @@ public final class GamePackageManager {
 
     private void installForced(File dir) {
         // pairip stub + real PlayFab from our APK
-        String[] names = { "libpairipcore.so", "libPlayFabMultiplayer.so" };
+        String[] names = { "libpairipcore.so", "libmaesdk.so", "libPlayFabMultiplayer.so" };
         for (String name : names) {
             File dst = new File(dir, name);
             File src = new File(appContext.getApplicationInfo().nativeLibraryDir, name);
@@ -161,7 +160,17 @@ public final class GamePackageManager {
 
     /** Remove DT_NEEDED libmaesdk.so from libminecraftpe.so (pure Java ELF patch). */
     private void stripMaesdkNeeded(File dir) {
-        // disabled: PE Launcher deletes maesdk and relies on package spoof + original path
+        File pe = new File(dir, "libminecraftpe.so");
+        if (!pe.exists()) {
+            Log.w(TAG, "strip: libminecraftpe.so missing");
+            return;
+        }
+        try {
+            boolean ok = ElfNeededStripper.redirectNeeded(pe, "libmaesdk.so", "libfmod.so");
+            Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok);
+        } catch (Throwable t) {
+            Log.e(TAG, "strip failed", t);
+        }
     }
 
     public void loadAllLibraries() {
