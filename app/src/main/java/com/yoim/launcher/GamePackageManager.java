@@ -71,7 +71,7 @@ public final class GamePackageManager {
 
         long ver = pi.getLongVersionCode();
         File dir = new File(context.getFilesDir(),
-                "natives/v9-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v10-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -84,11 +84,9 @@ public final class GamePackageManager {
                 throw new IllegalStateException(MC_LIB + " not found in installed Minecraft");
             }
             installForced(dir);
-            stripMaesdkNeeded(dir);
             marker.createNewFile();
         } else {
             installForced(dir);
-            stripMaesdkNeeded(dir);
         }
 
         this.nativeLibDir = dir.getAbsolutePath();
@@ -100,6 +98,8 @@ public final class GamePackageManager {
             am = context.getAssets();
         }
         this.assetManager = am;
+        File maeDel = new File(dir, "libmaesdk.so");
+        if (maeDel.exists() && maeDel.delete()) Log.i(TAG, "deleted libmaesdk.so from extract (PE style)");
         Log.i(TAG, "natives ready at " + nativeLibDir);
     }
 
@@ -131,7 +131,7 @@ public final class GamePackageManager {
 
     private void installForced(File dir) {
         // pairip stub + real PlayFab from our APK
-        String[] names = { "libpairipcore.so", "libmaesdk.so", "libPlayFabMultiplayer.so" };
+        String[] names = { "libpairipcore.so", "libPlayFabMultiplayer.so" };
         for (String name : names) {
             File dst = new File(dir, name);
             File src = new File(appContext.getApplicationInfo().nativeLibraryDir, name);
@@ -161,24 +161,7 @@ public final class GamePackageManager {
 
     /** Remove DT_NEEDED libmaesdk.so from libminecraftpe.so (pure Java ELF patch). */
     private void stripMaesdkNeeded(File dir) {
-        File mc = new File(dir, MC_LIB);
-        if (!mc.exists()) return;
-        boolean ok = ElfNeededStripper.removeNeeded(mc.getAbsolutePath(), "libmaesdk.so");
-        Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok);
-        // Ensure STUB maesdk is present (MainActivity.<clinit> still loadLibrary("maesdk"))
-        File mae = new File(dir, "libmaesdk.so");
-        if (!mae.exists() || mae.length() > 1_000_000) {
-            // will be filled by installForced; force again here
-            try {
-                File src = new File(appContext.getApplicationInfo().nativeLibraryDir, "libmaesdk.so");
-                if (src.exists() && src.length() < 1_000_000) {
-                    copy(src, mae);
-                    Log.i(TAG, "installed maesdk STUB (" + mae.length() + ")");
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "maesdk stub: " + e.getMessage());
-            }
-        }
+        // disabled: PE Launcher deletes maesdk and relies on package spoof + original path
     }
 
     public void loadAllLibraries() {
