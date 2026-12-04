@@ -27,7 +27,6 @@ class YoimApplication : Application() {
             val pe = java.io.File(ai.nativeLibraryDir, "libminecraftpe.so")
             Log.i(TAG, "libminecraftpe.so exists: ${pe.exists()}")
             minecraftClassLoader = MinecraftLoader.inject(this, SPOOF)
-            // Probe MainActivity chain
             try {
                 val cls = Class.forName("com.mojang.minecraftpe.MainActivity", false, classLoader)
                 val chain = StringBuilder()
@@ -41,7 +40,7 @@ class YoimApplication : Application() {
                 Log.w(TAG, "MainActivity probe: ${t.message}")
             }
             lastError = null
-            Log.i(TAG, "Minecraft loader ready (v0.6.11-realPackageName)")
+            Log.i(TAG, "Minecraft loader ready (v0.6.12-no-clash)")
         } catch (t: Throwable) {
             Log.e(TAG, "MinecraftLoader failed", t)
             lastError = t
@@ -59,7 +58,9 @@ class YoimApplication : Application() {
     companion object {
         private const val TAG = "Yoim"
         const val SPOOF = "com.mojang.minecraftpe"
-        /** Always true for PE-style permanent spoof. */
+        const val REAL_PACKAGE = "com.yoim.launcher"
+
+        /** Permanent PE-style spoof flag (always on). */
         @JvmField
         var spoofPackageName: Boolean = true
 
@@ -69,17 +70,10 @@ class YoimApplication : Application() {
 
         @JvmStatic
         var lastError: Throwable? = null
-            private set
 
+        /** Injected app ClassLoader that can see Minecraft dex/natives. */
         @JvmStatic
         var minecraftClassLoader: ClassLoader? = null
-            private set
-
-        @JvmStatic
-        fun getMinecraftClassLoader(): ClassLoader? = minecraftClassLoader
-
-        /** Real installed package for file I/O / logs (never spoofed). */
-        const val REAL_PACKAGE = "com.yoim.launcher"
 
         @JvmStatic
         fun realPackageName(): String = REAL_PACKAGE
