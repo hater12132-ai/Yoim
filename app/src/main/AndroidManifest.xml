@@ -48,14 +48,20 @@
         tools:targetApi="35">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".LoadingActivity"
             android:exported="true"
-            android:theme="@style/Theme.Yoim">
+            android:theme="@style/Theme.Yoim"
+            android:screenOrientation="sensorLandscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Yoim" />
 
         <!-- Real Activity whose superclass is Minecraft's MainActivity.
              Instantiated by YoimAppComponentFactory with a child ClassLoader. -->

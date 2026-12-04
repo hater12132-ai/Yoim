@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Yoim" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#4CAF50</item>
-        <item name="colorPrimaryVariant">#388E3C</item>
+        <item name="colorPrimary">#B4AE9A</item>
+        <item name="colorPrimaryVariant">#0A0E14</item>
         <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorSecondary">#03DAC6</item>
-        <item name="android:statusBarColor">#388E3C</item>
+        <item name="colorSecondary">#6B6B63</item>
+        <item name="android:statusBarColor">#0A0E14</item>
+        <item name="android:navigationBarColor">#0A0E14</item>
+        <item name="android:windowBackground">#0A0E14</item>
     </style>
 </resources>
