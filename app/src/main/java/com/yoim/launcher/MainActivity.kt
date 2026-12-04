@@ -89,13 +89,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchMinecraftInside() {
-        // Mods are read from /sdcard/Yoim/mods -> ask for "all files access" once.
+        // Mods path /sdcard/Yoim/mods — check storage manager under REAL package (spoof breaks UID)
         val prefs = getSharedPreferences("yoim", MODE_PRIVATE)
-        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager() && !prefs.getBoolean("asked_all_files", false)) {
+        val needAllFiles = YoimApplication.withRealPackage {
+            Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()
+                && !prefs.getBoolean("asked_all_files", false)
+        }
+        if (needAllFiles) {
             prefs.edit().putBoolean("asked_all_files", true).apply()
             Toast.makeText(this, "Allow 'all files access' for /sdcard/Yoim/mods, then press Launch again", Toast.LENGTH_LONG).show()
             try {
-                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                val realPkg = YoimApplication.realPackageName()
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$realPkg")))
             } catch (e: Exception) {
                 startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
             }
