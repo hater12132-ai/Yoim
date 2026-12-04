@@ -10,15 +10,14 @@ import kotlin.math.*
 import kotlin.random.Random
 
 /**
- * Port of loading_screen-2.py (tablet ASCII boot splash).
- * Pixel-X builds with scramble/scanline/glitch; percent jumps; side boot log + hex on landscape.
+ * Port of loading_screen-2.py — Android Y grows downward (fixed).
  */
 class AsciiLoadingView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    var version: String = "V0.6.8"
+    var version: String = "V0.6.13"
     var onFinish: (() -> Unit)? = null
 
     private val bg = 0xFF0A0E14.toInt()
@@ -43,8 +42,8 @@ class AsciiLoadingView @JvmOverloads constructor(
     private val cpbY = 5
     private val bx = 10
     private val by = 8
-    private val cols = bx * cpbX // 40
-    private val rows = by * cpbY // 40
+    private val cols = bx * cpbX
+    private val rows = by * cpbY
     private val ramp = ".:-=+*#%@"
     private val scramble = "01<>/[]{}#@\$%&*+=-_"
     private val haloChars = ".:"
@@ -92,14 +91,16 @@ class AsciiLoadingView @JvmOverloads constructor(
     private var barFs = 14f
     private var bigFs = 22f
     private var wide = false
-    private var fx0 = 0f
-    private var fx1 = 0f
-    private var fy0 = 0f
-    private var fy1 = 0f
+    // Android: y=0 at TOP
+    private var topY = 0f
+    private var botY = 0f
+    private var leftX = 0f
+    private var rightX = 0f
     private var pad = 8f
-    private var logoBottom = 0f
     private var logoTop = 0f
+    private var logoBottom = 0f
     private var cx = 0f
+    private var laidOut = false
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.MONOSPACE
@@ -186,31 +187,33 @@ class AsciiLoadingView @JvmOverloads constructor(
         bigFs = max(10f, uiH * 1.9f)
 
         val mSide = 20 * dens
-        val mTop = 34 * dens
-        val mBot = 28 * dens
-        fx0 = mSide
-        fx1 = w - mSide
-        fy1 = h - mTop
-        fy0 = mBot
+        val mTop = 36 * dens
+        val mBot = 32 * dens
+        leftX = mSide
+        rightX = w - mSide
+        topY = mTop
+        botY = h - mBot
         pad = uiH * 0.5f
         cx = w / 2f
 
-        val fh = fy1 - fy0
-        val maxW = w * (if (wide) 0.36f else 0.84f)
-        cellH = min(fh * 0.58f / rows, maxW / (cols * 0.6f))
+        val usableH = botY - topY
+        val maxLogoW = w * (if (wide) 0.34f else 0.80f)
+        // Logo occupies upper-middle band
+        cellH = min(usableH * 0.42f / rows, maxLogoW / (cols * 0.6f))
         cellW = cellH * 0.6f
         logoFs = max(6f, cellH * 0.95f)
-        val logoCy = fy0 + fh * 0.58f
         val logoH = cellH * rows
+        // Center logo vertically a bit above middle
+        val logoCenterY = topY + usableH * 0.42f
+        logoTop = logoCenterY - logoH / 2f
+        logoBottom = logoCenterY + logoH / 2f
         val left = cx - cols * cellW / 2f
-        val top = logoCy + logoH / 2f
-        logoBottom = top - logoH
-        logoTop = top
         for (c in cells) {
             c.cx = left + (c.x + 0.5f) * cellW
-            c.cy = top - (c.y + 0.5f) * cellH
+            c.cy = logoTop + (c.y + 0.5f) * cellH
         }
         for (i in rowDx.indices) rowDx[i] = 0f
+        laidOut = true
     }
 
     private fun shownPercent(t: Float): Int {
@@ -251,7 +254,7 @@ class AsciiLoadingView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (width < 10) return
+        if (width < 10 || !laidOut) return
         if (t0 == 0L) t0 = System.currentTimeMillis()
         val t = (System.currentTimeMillis() - t0) / 1000f
         val f = min(1f, t / BUILD_TIME)
@@ -272,33 +275,33 @@ class AsciiLoadingView @JvmOverloads constructor(
             nextGlitch = now + Random.nextFloat() * 0.9f + 0.7f
         }
         if (now > glitchEnd) glitch.clear()
-        for (y in 0 until rows) {
-            rowDx[y] = glitch[y] ?: 0f
-        }
+        for (y in 0 until rows) rowDx[y] = glitch[y] ?: 0f
 
         val u = if (t < READY_AT) 0f else min(1f, (t - READY_AT) / (FINISH_AT - READY_AT))
         val scan = ((t * 16).toInt() % (rows + 16)) - 6
         val pulse = if (ready) 0.85f + 0.15f * sin(t * 14f) else 1f
 
-        // ASCII frame
+        // Frame
         paint.textSize = smallFs
         paint.textAlign = Paint.Align.LEFT
         paint.color = argb(0.55f, dimR, dimG, dimB)
-        val dashW = paint.measureText("-")
-        val nDash = max(4, ((fx1 - fx0) / dashW).toInt())
+        val dashW = paint.measureText("-").coerceAtLeast(1f)
+        val nDash = max(4, ((rightX - leftX) / dashW).toInt())
         val chars = CharArray(nDash) { '-' }
         chars[0] = '+'; chars[nDash - 1] = '+'
         for (i in 10 until nDash - 1 step 10) chars[i] = '+'
         val line = String(chars)
         val fm = paint.fontMetrics
         val lh = fm.descent - fm.ascent
-        canvas.drawText(line, fx0, fy1 - fm.ascent, paint)
-        canvas.drawText(line, fx0, fy0 - fm.ascent, paint)
-        val m = max(2, ((fy1 - fy0) / lh).toInt())
+        // top border
+        canvas.drawText(line, leftX, topY - fm.ascent, paint)
+        // bottom border
+        canvas.drawText(line, leftX, botY - fm.descent, paint)
+        val m = max(2, ((botY - topY) / lh).toInt())
         for (i in 0 until m) {
-            val y = fy1 - lh - i * lh - fm.ascent
-            canvas.drawText("|", fx0, y, paint)
-            canvas.drawText("|", fx1 - paint.measureText("|"), y, paint)
+            val y = topY + (i + 1) * lh
+            canvas.drawText("|", leftX, y, paint)
+            canvas.drawText("|", rightX - paint.measureText("|"), y, paint)
         }
 
         // Logo cells
@@ -341,18 +344,17 @@ class AsciiLoadingView @JvmOverloads constructor(
                 }
             }
             paint.color = argb(a, r, g, b)
-            val dx = rowDx[c.y]
-            canvas.drawText(ch.toString(), c.cx + dx, c.cy - (paint.ascent() + paint.descent()) / 2f, paint)
+            val baseline = c.cy - (paint.ascent() + paint.descent()) / 2f
+            canvas.drawText(ch.toString(), c.cx + rowDx[c.y], baseline, paint)
         }
 
-        // Progress bar
-        val nFill = (barW * shown / 100f).roundToInt()
+        // Progress bar under logo
+        val nFill = (barW * shown / 100f).roundToInt().coerceIn(0, barW)
         val bar = "[" + "#".repeat(nFill) + "-".repeat(barW - nFill) + "]"
         paint.textSize = barFs
         paint.textAlign = Paint.Align.CENTER
-        if (flash > 0.3f) paint.color = argb(1f, 1f, 1f, 1f)
-        else paint.color = argb(1f, fgR, fgG, fgB)
-        val barY = logoBottom - uiH * 1.6f
+        paint.color = if (flash > 0.3f) argb(1f, 1f, 1f, 1f) else argb(1f, fgR, fgG, fgB)
+        val barY = logoBottom + uiH * 1.8f
         canvas.drawText(bar, cx, barY - (paint.ascent() + paint.descent()) / 2f, paint)
         val barWidth = paint.measureText(bar)
 
@@ -362,7 +364,7 @@ class AsciiLoadingView @JvmOverloads constructor(
             shown >= 45 -> "DECODING ASSETS"
             else -> "BOOTING KERNEL"
         } + if (((t * 2).toInt() % 2) == 0) "_" else " "
-        val rowY = barY - uiH * 1.2f
+        val rowY = barY + uiH * 1.3f
         paint.textSize = midFs
         paint.textAlign = Paint.Align.LEFT
         paint.color = argb(1f, dimR, dimG, dimB)
@@ -370,31 +372,31 @@ class AsciiLoadingView @JvmOverloads constructor(
         canvas.drawText(label, barLeft, rowY - paint.ascent(), paint)
         paint.textSize = bigFs
         paint.textAlign = Paint.Align.RIGHT
-        if (flash > 0.3f) paint.color = argb(1f, 1f, 1f, 1f)
-        else paint.color = argb(1f, fgR, fgG, fgB)
+        paint.color = if (flash > 0.3f) argb(1f, 1f, 1f, 1f) else argb(1f, fgR, fgG, fgB)
         canvas.drawText("%03d%%".format(shown), cx + barWidth / 2f, rowY - paint.ascent(), paint)
 
-        // Header / footer
+        // Header (top)
         paint.textSize = smallFs
         paint.color = argb(1f, dimR, dimG, dimB)
         paint.textAlign = Paint.Align.LEFT
-        canvas.drawText("SYS://BOOT", fx0 + pad, fy1 - pad - paint.ascent(), paint)
+        canvas.drawText("SYS://BOOT", leftX + pad, topY + pad - paint.ascent(), paint)
         paint.textAlign = Paint.Align.RIGHT
-        canvas.drawText("%02d:%02d".format((t / 60).toInt(), (t % 60).toInt()), fx1 - pad, fy1 - pad - paint.ascent(), paint)
+        canvas.drawText("%02d:%02d".format((t / 60).toInt(), (t % 60).toInt()), rightX - pad, topY + pad - paint.ascent(), paint)
+        // Footer (bottom)
         paint.textAlign = Paint.Align.LEFT
-        canvas.drawText("PLEASE WAIT", fx0 + pad, fy0 + pad - paint.ascent(), paint)
+        canvas.drawText("PLEASE WAIT", leftX + pad, botY - pad - paint.descent(), paint)
         paint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(version, fx1 - pad, fy0 + pad - paint.ascent(), paint)
+        canvas.drawText(version, rightX - pad, botY - pad - paint.descent(), paint)
 
         // Side panels (landscape)
         if (wide) {
-            val topY = logoTop - uiH * 1.2f
-            val lx = fx0 + pad * 3
-            val rx = fx1 - pad * 3
+            val panelTop = logoTop
+            val lx = leftX + pad * 3
+            val rx = rightX - pad * 3
             paint.textAlign = Paint.Align.LEFT
             paint.color = argb(1f, dimR, dimG, dimB)
             paint.textSize = smallFs
-            canvas.drawText("// BOOT LOG", lx, topY + uiH * 1.1f - paint.ascent(), paint)
+            canvas.drawText("// BOOT LOG", lx, panelTop - paint.ascent(), paint)
             val lines = mutableListOf<String>()
             for ((ts, msg) in logEntries) {
                 if (t < ts) break
@@ -406,9 +408,9 @@ class AsciiLoadingView @JvmOverloads constructor(
                 shownLog[shownLog.lastIndex] = shownLog.last() + "_"
             }
             paint.color = argb(0.85f, fgR, fgG, fgB)
-            var ly = topY
-            for (line in shownLog) {
-                canvas.drawText(line, lx, ly - paint.ascent(), paint)
+            var ly = panelTop + smallFs * 1.4f
+            for (ln in shownLog) {
+                canvas.drawText(ln, lx, ly - paint.ascent(), paint)
                 ly += smallFs * 1.25f
             }
 
@@ -421,11 +423,11 @@ class AsciiLoadingView @JvmOverloads constructor(
             }
             paint.textAlign = Paint.Align.RIGHT
             paint.color = argb(1f, dimR, dimG, dimB)
-            canvas.drawText("// MEM DUMP", rx, topY + uiH * 1.1f - paint.ascent(), paint)
+            canvas.drawText("// MEM DUMP", rx, panelTop - paint.ascent(), paint)
             paint.color = argb(0.55f, fgR, fgG, fgB)
-            var hy = topY
-            for (line in hexLines) {
-                canvas.drawText(line, rx, hy - paint.ascent(), paint)
+            var hy = panelTop + smallFs * 1.4f
+            for (ln in hexLines) {
+                canvas.drawText(ln, rx, hy - paint.ascent(), paint)
                 hy += smallFs * 1.25f
             }
         }

@@ -194,55 +194,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveLogcat() {
+        private fun saveLogcat() {
         try {
-            // Always use public Downloads — avoids UID/package mismatch when spoof is on
-            val publicDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "YoimLogs"
-            ).apply { mkdirs() }
-            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val logFile = File(publicDir, "yoim_$timestamp.txt")
+            YoimApplication.withRealPackage {
+                val publicDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "YoimLogs"
+                )
+                if (!publicDir.exists()) publicDir.mkdirs()
+                val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val logFile = File(publicDir, "yoim_$timestamp.txt")
 
-            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "threadtime"))
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val writer = FileWriter(logFile)
-            writer.write("=== Yoim Log ===\n")
-            writer.write("Time: $timestamp\n")
-            writer.write("Package: ${YoimApplication.realPackageName()}\n")
-            writer.write("Spoof: ${YoimApplication.spoofPackageName}\n")
-            writer.write("================\n\n")
-            var line: String?
-            while (reader.readLine().also { line = it } != null) {
-                if (line!!.contains("yoim", ignoreCase = true)
-                    || line!!.contains("Yoim", ignoreCase = false)
-                    || line!!.contains("minecraft", ignoreCase = true)
-                    || line!!.contains("nativeloader", ignoreCase = true)
-                    || line!!.contains("AndroidRuntime")
-                    || line!!.contains("DEBUG")
-                    || line!!.contains("libc")
-                    || line!!.contains("FATAL")
-                ) {
-                    writer.write(line)
-                    writer.write("\n")
+                val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "threadtime"))
+                val reader = BufferedReader(InputStreamReader(process.inputStream))
+                val writer = FileWriter(logFile)
+                writer.write("=== Yoim Log ===
+")
+                writer.write("Time: $timestamp
+")
+                writer.write("Package: ${YoimApplication.realPackageName()}
+")
+                writer.write("Spoof: ${YoimApplication.spoofPackageName}
+")
+                writer.write("================
+
+")
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    if (line!!.contains("yoim", ignoreCase = true)
+                        || line!!.contains("Yoim", ignoreCase = false)
+                        || line!!.contains("minecraft", ignoreCase = true)
+                        || line!!.contains("nativeloader", ignoreCase = true)
+                        || line!!.contains("DEBUG", ignoreCase = false)
+                        || line!!.contains("AndroidRuntime", ignoreCase = false)
+                        || line!!.contains("libc", ignoreCase = false)
+                    ) {
+                        writer.write(line)
+                        writer.write("
+")
+                    }
                 }
+                writer.flush()
+                writer.close()
+                reader.close()
+                process.waitFor()
+                Toast.makeText(this@MainActivity, "Log saved: ${logFile.absolutePath}", Toast.LENGTH_LONG).show()
+                Log.i(TAG, "Log saved: ${logFile.absolutePath}")
             }
-            // Also dump full buffer tail for crashes
-            writer.write("\n=== full logcat tail ===\n")
-            val p2 = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "threadtime", "-t", "200"))
-            val r2 = BufferedReader(InputStreamReader(p2.inputStream))
-            while (r2.readLine().also { line = it } != null) {
-                writer.write(line)
-                writer.write("\n")
-            }
-            writer.flush()
-            writer.close()
-            reader.close()
-
-            Log.i(TAG, "Log saved: ${logFile.absolutePath}")
-            Toast.makeText(this, "Saved: Downloads/YoimLogs/${logFile.name}", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to save log", e)
+            Log.e(TAG, "saveLogcat failed", e)
             Toast.makeText(this, "Failed to save log: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }

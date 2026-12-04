@@ -8,20 +8,27 @@ import android.util.Log
  * Reports com.mojang.minecraftpe as the package name (ShinApp pattern) so
  * Xbox / maesdk / PlayFab integrity checks accept the process, while the
  * real applicationId stays com.yoim.launcher for installation.
+ *
+ * Toggle [useRealPackage] around file/AppOps calls that break under spoof
+ * (e.g. saving logs to Downloads).
  */
 class YoimApplication : Application() {
 
-    override fun getPackageName(): String = SPOOF
+    override fun getPackageName(): String =
+        if (useRealPackage) REAL_PACKAGE else SPOOF
 
-    override fun getOpPackageName(): String = SPOOF
+    override fun getOpPackageName(): String =
+        if (useRealPackage) REAL_PACKAGE else SPOOF
 
     @Suppress("unused")
-    fun getBasePackageName(): String = SPOOF
+    fun getBasePackageName(): String =
+        if (useRealPackage) REAL_PACKAGE else SPOOF
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         try {
-            val ai = packageManager.getApplicationInfo(SPOOF, 0)
+            // Detect Minecraft using real package queries (base context)
+            val ai = base.packageManager.getApplicationInfo(SPOOF, 0)
             Log.i(TAG, "Minecraft APK path: ${ai.sourceDir}")
             Log.i(TAG, "Minecraft nativeLibraryDir: ${ai.nativeLibraryDir}")
             val pe = java.io.File(ai.nativeLibraryDir, "libminecraftpe.so")
@@ -40,7 +47,7 @@ class YoimApplication : Application() {
                 Log.w(TAG, "MainActivity probe: ${t.message}")
             }
             lastError = null
-            Log.i(TAG, "Minecraft loader ready (v0.6.12-no-clash)")
+            Log.i(TAG, "Minecraft loader ready (v0.6.13-layout-log)")
         } catch (t: Throwable) {
             Log.e(TAG, "MinecraftLoader failed", t)
             lastError = t
@@ -60,7 +67,12 @@ class YoimApplication : Application() {
         const val SPOOF = "com.mojang.minecraftpe"
         const val REAL_PACKAGE = "com.yoim.launcher"
 
-        /** Permanent PE-style spoof flag (always on). */
+        /** When true, getPackageName returns the real app id (for log/file ops). */
+        @JvmField
+        @Volatile
+        var useRealPackage: Boolean = false
+
+        /** Log header flag (spoof is the default game mode). */
         @JvmField
         var spoofPackageName: Boolean = true
 
@@ -71,11 +83,22 @@ class YoimApplication : Application() {
         @JvmStatic
         var lastError: Throwable? = null
 
-        /** Injected app ClassLoader that can see Minecraft dex/natives. */
         @JvmStatic
         var minecraftClassLoader: ClassLoader? = null
 
         @JvmStatic
         fun realPackageName(): String = REAL_PACKAGE
+
+        /** Run [block] with real package name so AppOps / Downloads work. */
+        @JvmStatic
+        inline fun <T> withRealPackage(block: () -> T): T {
+            val prev = useRealPackage
+            useRealPackage = true
+            try {
+                return block()
+            } finally {
+                useRealPackage = prev
+            }
+        }
     }
 }
