@@ -47,7 +47,7 @@ class YoimApplication : Application() {
                 Log.w(TAG, "MainActivity probe: ${t.message}")
             }
             lastError = null
-            Log.i(TAG, "Minecraft loader ready (v0.6.17-redirect-path)")
+            Log.i(TAG, "Minecraft loader ready (v0.6.18-skip-playfab)")
         } catch (t: Throwable) {
             Log.e(TAG, "MinecraftLoader failed", t)
             lastError = t

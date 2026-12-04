@@ -30,7 +30,7 @@ public final class GamePackageManager {
     private static final String ABI = "arm64-v8a";
     private static final String MC_LIB = "libminecraftpe.so";
 
-    private static final Set<String> SKIP_EXTRACT = Set.of("libpairipcore.so", "libmaesdk.so");
+    private static final Set<String> SKIP_EXTRACT = Set.of("libpairipcore.so", "libmaesdk.so", "libPlayFabMultiplayer.so");
 
     private static final String[] LOAD_ORDER = {
             "libc++_shared.so",
@@ -71,7 +71,7 @@ public final class GamePackageManager {
 
         long ver = pi.getLongVersionCode();
         File dir = new File(context.getFilesDir(),
-                "natives/v11-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v12-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -166,8 +166,10 @@ public final class GamePackageManager {
             return;
         }
         try {
-            boolean ok = ElfNeededStripper.redirectNeeded(pe.getAbsolutePath(), "libmaesdk.so", "libfmod.so");
-            Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok);
+            boolean ok1 = ElfNeededStripper.redirectNeeded(pe.getAbsolutePath(), "libmaesdk.so", "libfmod.so");
+            Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok1);
+            boolean ok2 = ElfNeededStripper.redirectNeeded(pe.getAbsolutePath(), "libPlayFabMultiplayer.so", "libfmod.so");
+            Log.i(TAG, "strip DT_NEEDED libPlayFabMultiplayer.so -> " + ok2);
         } catch (Throwable t) {
             Log.e(TAG, "strip failed", t);
         }

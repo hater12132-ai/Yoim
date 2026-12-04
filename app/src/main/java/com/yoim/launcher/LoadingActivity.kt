@@ -10,7 +10,7 @@ class LoadingActivity : AppCompatActivity() {
         setContentView(R.layout.activity_loading)
         supportActionBar?.hide()
         val view = findViewById<AsciiLoadingView>(R.id.asciiView)
-        view.version = "V0.6.17"
+        view.version = "V0.6.18"
         view.onFinish = {
             startActivity(Intent(this, MainActivity::class.java))
             finish()
