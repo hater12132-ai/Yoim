@@ -194,7 +194,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-        private fun saveLogcat() {
+    private fun saveLogcat() {
         try {
             YoimApplication.withRealPackage {
                 val publicDir = File(
@@ -208,30 +208,24 @@ class MainActivity : AppCompatActivity() {
                 val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "threadtime"))
                 val reader = BufferedReader(InputStreamReader(process.inputStream))
                 val writer = FileWriter(logFile)
-                writer.write("=== Yoim Log ===
-")
-                writer.write("Time: $timestamp
-")
-                writer.write("Package: ${YoimApplication.realPackageName()}
-")
-                writer.write("Spoof: ${YoimApplication.spoofPackageName}
-")
-                writer.write("================
-
-")
+                writer.write("=== Yoim Log ===\n")
+                writer.write("Time: $timestamp\n")
+                writer.write("Package: ${YoimApplication.realPackageName()}\n")
+                writer.write("Spoof: ${YoimApplication.spoofPackageName}\n")
+                writer.write("================\n\n")
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
-                    if (line!!.contains("yoim", ignoreCase = true)
-                        || line!!.contains("Yoim", ignoreCase = false)
-                        || line!!.contains("minecraft", ignoreCase = true)
-                        || line!!.contains("nativeloader", ignoreCase = true)
-                        || line!!.contains("DEBUG", ignoreCase = false)
-                        || line!!.contains("AndroidRuntime", ignoreCase = false)
-                        || line!!.contains("libc", ignoreCase = false)
+                    val s = line ?: continue
+                    if (s.contains("yoim", ignoreCase = true)
+                        || s.contains("Yoim")
+                        || s.contains("minecraft", ignoreCase = true)
+                        || s.contains("nativeloader", ignoreCase = true)
+                        || s.contains("AndroidRuntime")
+                        || s.contains("FATAL")
+                        || s.contains("libc")
                     ) {
-                        writer.write(line)
-                        writer.write("
-")
+                        writer.write(s)
+                        writer.write("\n")
                     }
                 }
                 writer.flush()
