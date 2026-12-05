@@ -47,7 +47,7 @@ class YoimApplication : Application() {
                 Log.w(TAG, "MainActivity probe: ${t.message}")
             }
             lastError = null
-            Log.i(TAG, "Minecraft loader ready (v0.6.19-playfab-nop-jni)")
+            Log.i(TAG, "Minecraft loader ready (v0.6.20-real-maesdk-nop)")
         } catch (t: Throwable) {
             Log.e(TAG, "MinecraftLoader failed", t)
             lastError = t

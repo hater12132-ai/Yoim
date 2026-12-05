@@ -30,7 +30,7 @@ public final class GamePackageManager {
     private static final String ABI = "arm64-v8a";
     private static final String MC_LIB = "libminecraftpe.so";
 
-    private static final Set<String> SKIP_EXTRACT = Set.of("libpairipcore.so", "libmaesdk.so", "libPlayFabMultiplayer.so");
+    private static final Set<String> SKIP_EXTRACT = Set.of("libpairipcore.so", "libPlayFabMultiplayer.so");
 
     private static final String[] LOAD_ORDER = {
             "libc++_shared.so",
@@ -71,7 +71,7 @@ public final class GamePackageManager {
 
         long ver = pi.getLongVersionCode();
         File dir = new File(context.getFilesDir(),
-                "natives/v13-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v14-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -130,7 +130,7 @@ public final class GamePackageManager {
 
     private void installForced(File dir) {
         // pairip stub + real PlayFab from our APK
-        String[] names = { "libpairipcore.so", "libmaesdk.so", "libPlayFabMultiplayer.so" };
+        String[] names = { "libpairipcore.so", "libPlayFabMultiplayer.so" };
         for (String name : names) {
             File dst = new File(dir, name);
             File src = new File(appContext.getApplicationInfo().nativeLibraryDir, name);
@@ -160,23 +160,43 @@ public final class GamePackageManager {
 
     /** Remove DT_NEEDED libmaesdk.so from libminecraftpe.so (pure Java ELF patch). */
     private void stripMaesdkNeeded(File dir) {
-        File pe = new File(dir, "libminecraftpe.so");
-        if (!pe.exists()) {
-            Log.w(TAG, "strip: libminecraftpe.so missing");
-            return;
-        }
+        // Prefer REAL libmaesdk from Minecraft install (symbols), then NOP JNI_OnLoad.
         try {
-            boolean ok1 = ElfNeededStripper.redirectNeeded(pe.getAbsolutePath(), "libmaesdk.so", "libfmod.so");
-            Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok1);
+            File mae = new File(dir, "libmaesdk.so");
+            if (!mae.exists() || mae.length() < 100_000) {
+                // copy from official MC nativeLibraryDir
+                String mcNative = null;
+                try {
+                    android.content.pm.ApplicationInfo ai =
+                            app.getPackageManager().getApplicationInfo("com.mojang.minecraftpe", 0);
+                    mcNative = ai.nativeLibraryDir;
+                } catch (Throwable ignored) {}
+                if (mcNative != null) {
+                    File src = new File(mcNative, "libmaesdk.so");
+                    if (src.exists()) {
+                        java.nio.file.Files.copy(src.toPath(), mae.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        Log.i(TAG, "copied real libmaesdk.so from MC (" + mae.length() + ")");
+                    }
+                }
+            }
+            if (mae.exists()) {
+                boolean nop = ElfJniOnLoadNop.nopJniOnLoad(mae.getAbsolutePath());
+                Log.i(TAG, "NOP maesdk JNI_OnLoad -> " + nop + " size=" + mae.length());
+            } else {
+                Log.w(TAG, "no libmaesdk.so available");
+            }
         } catch (Throwable t) {
-            Log.e(TAG, "strip maesdk failed", t);
+            Log.e(TAG, "maesdk prepare failed", t);
         }
-        // Real PlayFab needed for PFMultiplayerInitialize — neuter JNI_OnLoad abort
+
+        // PlayFab already installed from assets (real) — NOP its JNI_OnLoad
         File pf = new File(dir, "libPlayFabMultiplayer.so");
         if (pf.exists()) {
             boolean nop = ElfJniOnLoadNop.nopJniOnLoad(pf.getAbsolutePath());
             Log.i(TAG, "NOP PlayFab JNI_OnLoad -> " + nop);
         }
+        // Do NOT redirect maesdk DT_NEEDED — we need its symbols (DebugEventSource vtable)
     }
 
     public void loadAllLibraries() {
