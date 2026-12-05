@@ -71,7 +71,7 @@ public final class GamePackageManager {
 
         long ver = pi.getLongVersionCode();
         File dir = new File(context.getFilesDir(),
-                "natives/v12-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
+                "natives/v13-" + MC_PKG + "-" + ver + "-" + pi.lastUpdateTime);
         File marker = new File(dir, ".complete");
 
         if (!(marker.exists() && new File(dir, MC_LIB).exists())) {
@@ -168,10 +168,14 @@ public final class GamePackageManager {
         try {
             boolean ok1 = ElfNeededStripper.redirectNeeded(pe.getAbsolutePath(), "libmaesdk.so", "libfmod.so");
             Log.i(TAG, "strip DT_NEEDED libmaesdk.so -> " + ok1);
-            boolean ok2 = ElfNeededStripper.redirectNeeded(pe.getAbsolutePath(), "libPlayFabMultiplayer.so", "libfmod.so");
-            Log.i(TAG, "strip DT_NEEDED libPlayFabMultiplayer.so -> " + ok2);
         } catch (Throwable t) {
-            Log.e(TAG, "strip failed", t);
+            Log.e(TAG, "strip maesdk failed", t);
+        }
+        // Real PlayFab needed for PFMultiplayerInitialize — neuter JNI_OnLoad abort
+        File pf = new File(dir, "libPlayFabMultiplayer.so");
+        if (pf.exists()) {
+            boolean nop = ElfJniOnLoadNop.nopJniOnLoad(pf.getAbsolutePath());
+            Log.i(TAG, "NOP PlayFab JNI_OnLoad -> " + nop);
         }
     }
 
